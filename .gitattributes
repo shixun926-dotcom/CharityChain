@@ -1,0 +1,38 @@
+# 统一换行符，避免 Windows 提交的 CRLF 让 Linux/macOS 上的脚本报错
+* text=auto eol=lf
+
+# 明确按文本处理
+*.java   text eol=lf
+*.js     text eol=lf
+*.mjs    text eol=lf
+*.vue    text eol=lf
+*.css    text eol=lf
+*.json   text eol=lf
+*.md     text eol=lf
+*.sql    text eol=lf
+*.yml    text eol=lf
+*.yaml   text eol=lf
+*.html   text eol=lf
+*.xml    text eol=lf
+*.sol    text eol=lf
+
+# Windows 专用脚本保留 CRLF
+*.bat    text eol=crlf
+*.cmd    text eol=crlf
+*.ps1    text eol=crlf
+
+# 二进制，禁止换行符转换
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.ico    binary
+*.svg    text eol=lf
+*.woff   binary
+*.woff2  binary
+*.jar    binary
+*.pdf    binary
+
+# Git 统计时把以下目录视为文档，不计入语言占比
+docs/**       linguist-documentation
+*.md          linguist-documentation

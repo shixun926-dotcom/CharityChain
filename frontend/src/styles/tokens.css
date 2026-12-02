@@ -1,0 +1,114 @@
+/* ============================================================
+   设计令牌 · 来源《设计规范.md》§9.1（Slate 单色系）
+   规则：组件内禁止散落 hex，一律引用本文件变量。
+   新增色值必须先在此注册（§9.4 命名约定）。
+   ============================================================ */
+
+:root {
+  /* ---------- 中性 11 档 ---------- */
+  --slate-50: #f8fafc;
+  --slate-100: #f1f5f9;
+  --slate-200: #e2e8f0;
+  --slate-300: #cbd5e1;
+  --slate-400: #94a3b8;
+  --slate-500: #64748b;
+  --slate-600: #475569;
+  --slate-700: #334155;
+  --slate-800: #1e293b;
+  --slate-900: #0f172a;
+  --slate-950: #0b1220;
+
+  /* ---------- 结构别名 ---------- */
+  --bg: #f4f5fa;
+  --card: #ffffff;
+  --line: #e6e8ef;
+  --line-2: #f0f2f7;
+  --ink: #171a21;
+  --ink-2: #4f5563;
+  --ink-3: #8a90a0; /* 慎用：白底 3.19:1，不可承载必读内容 */
+
+  /* ---------- 语义三件套 ---------- */
+  --ok: #12a150;
+  --ok-text: #0a7a3c;
+  --ok-bg: #e8f8ee;
+
+  --warn: #f59e0b;
+  --warn-text: #9a6600;
+  --warn-bg: #fef4e2;
+
+  --serious: #f97316;
+  --serious-text: #9a3412;
+  --serious-bg: #fef7ec;
+
+  --crit: #dc3545;
+  --crit-text: #b32430;
+  --crit-bg: #fdecee;
+
+  --info: #4f6ef7;
+  --info-text: #3b57d6;
+  --info-bg: #eef2ff;
+
+  /* ---------- 品牌（《设计规范》§3.6：跨项目只需替换这组） ----------
+     本项目取「爱心红」，与 --crit 职责分离：
+     --brand 只出现在 Logo 与品牌识别位，不得用于主按钮。
+     对比度：白底 4.17:1，仅大字/图标可用；文字必须用 --brand-d（5.74:1）。 */
+  --brand: #e63946;
+  --brand-d: #c42532;
+  --brand-l: #fdecee;
+  --brand-l2: #fff6f7;
+  --brand-2: #ff7a59; /* 仅渐变，勿作文字 */
+
+  /* ---------- 交互 ---------- */
+  --primary: #0f172a;
+  --primary-hover: #1e293b;
+  --on-primary: #ffffff;
+  --focus-ring: rgba(100, 116, 139, 0.14);
+
+  /* ---------- 阴影（冷调近黑，禁用纯黑） ---------- */
+  --sh-1: 0 1px 2px rgba(20, 24, 40, 0.04), 0 2px 8px rgba(20, 24, 40, 0.04);
+  --sh-2: 0 6px 20px rgba(20, 24, 40, 0.07);
+  --sh-3: 0 18px 48px rgba(20, 24, 40, 0.16);
+
+  /* ---------- 同色透明度配方（§4.1，替代新增浅色） ---------- */
+  --tint-6: rgba(100, 116, 139, 0.06);
+  --tint-8: rgba(100, 116, 139, 0.08);
+  --tint-9: rgba(100, 116, 139, 0.09);
+  --tint-14: rgba(100, 116, 139, 0.14);
+  --on-dark-7: rgba(255, 255, 255, 0.07);
+  --on-dark-12: rgba(255, 255, 255, 0.12);
+
+  /* ---------- 深色区渐变（§4.2） ---------- */
+  --dark-surface: linear-gradient(125deg, #0f172a 0%, #1e293b 48%, #0b1220 100%);
+
+  /* ---------- 排版 ---------- */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
+
+  --fs-display: 30px;
+  --fs-h1: 22px;
+  --fs-h2: 17px;
+  --fs-body: 14px;
+  --fs-sm: 13px;
+  --fs-xs: 12px;
+
+  /* ---------- 圆角与间距 ---------- */
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-pill: 999px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+
+  /* ---------- 布局尺寸 ---------- */
+  --header-h: 64px;
+  --sider-w: 224px;
+  --page-max: 1200px;
+}

@@ -1,0 +1,684 @@
+# 部署指南
+
+> 面向**第一次拿到这个仓库的人**：从一台干净的机器开始，按顺序执行即可跑起来。
+>
+> 所有命令默认在**项目根目录**执行（即包含 `README.md` 的那一层），除标注了 `cd` 的步骤。
+>
+> 若只想尽快看到界面，直接跳到 [路径 A](#路径-a只跑前端5-分钟)。
+
+---
+
+## 0. 先搞清楚：这个仓库现在能跑出什么
+
+项目尚未全部开发完成。**四个部分可以独立验证**，其中前端与后端目前还没有真正对接。
+
+| 路径 | 需要什么 | 你能看到什么 | 耗时 |
+|---|---|---|---|
+| **A 前端** | Node.js | 完整界面：首页、项目列表/详情、捐赠、链上核验、登录、两个后台 | 约 5 分钟 |
+| **B 数据库** | MySQL 8 | 10 张表 + 7 账号 / 5 项目 / 42 笔捐赠 / 6 笔支出，并通过 49 项一致性校验 | 约 3 分钟 |
+| **C 区块链** | Node.js | 合约编译、26 项单元测试、部署到本地链并拿到合约地址 | 约 8 分钟（首次需下载编译器） |
+| **D 后端** | JDK 17+、Maven | 58 项测试；启动后可用 `curl` 验证统一响应体与错误码 | 约 5 分钟（首次需下载依赖） |
+
+> **重要**：后端目前只有**公共层**（统一响应、异常、错误码、摘要、单号），**没有业务接口**。因此：
+> - 前端必须保持 `VITE_USE_MOCK=true`，否则所有请求都会 404；
+> - 访问后端任意路径都会返回统一格式的 404，这是**预期行为**，不是部署失败。
+>
+> 这四项都不需要真实支付渠道，也不消耗任何真实资产。
+
+---
+
+## 1. 环境要求
+
+### 1.1 版本矩阵
+
+| 依赖 | 最低版本 | 推荐 | 用途 | 不装会怎样 |
+|---|---|---|---|---|
+| Git | 2.30+ | 最新 | 拉取代码 | 无法 clone |
+| Node.js | 18 | **20 LTS 或 22 LTS** | 合约 / 前端 / 数据脚本 | A、C 路径无法执行 |
+| JDK | 17 | 17 或 21 | 后端 | D 路径无法执行 |
+| Maven | 3.8+ | 3.9 | 后端构建 | D 路径无法执行 |
+| MySQL | **8.0.16** | 8.0.30+ | 数据库 | B 路径无法执行 |
+
+**MySQL 必须 ≥ 8.0.16**：建表脚本用到 `CHECK` 约束和生成列，低版本会直接报语法错误。
+
+### 1.2 自检
+
+```bash
+git --version
+node -v && npm -v
+java -version && mvn -v
+mysql --version
+```
+
+全部有输出即可继续。缺少项按下面安装：
+
+| 系统 | 安装方式 |
+|---|---|
+| Windows | [Node.js](https://nodejs.org/zh-cn)（选 LTS 的 `.msi`）、[JDK 17](https://adoptium.net/temurin/releases/?version=17)、[MySQL 8](https://dev.mysql.com/downloads/installer/)（选 Server only 即可） |
+| macOS | `brew install node openjdk@17 maven mysql` |
+| Ubuntu / Debian | `sudo apt install -y nodejs npm openjdk-17-jdk maven mysql-server` |
+
+Maven 若未随 IDE 安装，单独下载解压后把 `bin` 加入 `PATH` 即可。
+
+### 1.3 占用的端口
+
+| 端口 | 服务 | 说明 |
+|---|---|---|
+| 5173 | 前端 Vite | 开发服务器 |
+| 8080 | 后端 Spring Boot | 业务接口 |
+| 8545 | 本地链 RPC | Hardhat / Anvil |
+| 3306 | MySQL | 数据库 |
+
+端口被占用时，见 [8.4](#84-端口被占用)。
+
+### 1.4 磁盘
+
+首次安装完依赖约占用 **1.5 GB**（`contracts/node_modules` 约 270 MB，`frontend/node_modules` 约 230 MB，Maven 本地仓库视情况 200~500 MB）。
+
+---
+
+## 2. 拉取代码
+
+```bash
+git clone https://github.com/shixun926-dotcom/CharityChain.git
+cd CharityChain
+```
+
+> 仓库为公开仓库，无需登录即可 clone。推送代码才需要凭据。
+
+目录一览：
+
+```
+CharityChain/
+├── contracts/    智能合约（Hardhat）
+├── db/           建表脚本、种子数据、校验工具
+├── backend/      Spring Boot 后端
+├── frontend/     Vue 3 前端
+├── docs/         部署与开发文档
+├── 设计文档      设计文档与视觉规范
+├── .env.example  环境变量模板
+└── README.md
+```
+
+---
+
+## 路径 A：只跑前端（5 分钟）
+
+**这是最快看到成品的方式，不需要数据库、不需要链、不需要后端。**
+
+### A1. 安装依赖
+
+```bash
+cd frontend
+npm ci
+```
+
+`npm ci` 会严格按 `package-lock.json` 安装，比 `npm install` 更快且版本确定。若报 `lock file` 不一致，改用 `npm install`。
+
+### A2. 启动
+
+```bash
+npm run dev
+```
+
+预期输出：
+
+```
+  VITE v5.x  ready in 400 ms
+  ➜  Local:   http://127.0.0.1:5173/
+```
+
+> 配置里**固定监听 `127.0.0.1`**（`vite.config.js` 的 `server.host`）。Windows 下 Vite 默认只监听 IPv6，用 `curl 127.0.0.1` 会失败，这是刻意为之。
+
+浏览器打开 <http://127.0.0.1:5173>。
+
+### A3. 用演示账号登录
+
+`frontend/.env.development` 中 `VITE_USE_MOCK=true`，登录由前端内置的 Mock 完成，无需后端。
+
+| 角色 | 账号 | 密码 | 登录后跳转 |
+|---|---|---|---|
+| 捐赠人 | `donor@demo.com` | `Demo@123456` | `/my/donations` |
+| 公益组织 | `org@demo.com` | `Demo@123456` | `/org/dashboard` |
+| 平台管理员 | `admin@demo.com` | `Demo@123456` | `/admin/dashboard` |
+
+登录页上直接点击账号即可自动填充。
+
+### A4. 验证清单
+
+| 操作 | 预期结果 |
+|---|---|
+| 打开首页 | 深色 Hero 区 + 3 个指标卡 + 项目卡片流，无白屏 |
+| 点任一项目 | 进入详情页，右侧有捐赠卡片与进度条 |
+| 点「立即捐赠」→ 选 ¥500 → 确认 | 弹出结果，显示单号 `DNT` 开头的 17 位编号 |
+| 刚提交的 3 秒内 | 状态为「上链确认中」，**不会**立刻显示失败 |
+| 等待约 3 秒 | 状态转为「已上链」，并出现交易哈希与区块高度 |
+| 访问 `/verify?bizNo=...` | 显示链上核验结果（三种：一致 / 不一致 / 链上无记录） |
+| 未登录访问 `/admin/dashboard` | 被重定向到登录页 |
+| 浏览器控制台 | 无红色 JS 报错 |
+
+> Mock 刻意实现了**幂等重放**和**异步上链**，所以轮询与状态流转是真的在跑，不是写死的成功页。接真后端时只改环境变量，业务代码不动。
+
+### A5. 构建静态文件（可选）
+
+```bash
+npm run build      # 产物在 frontend/dist
+npm run preview    # 以静态服务器预览，http://127.0.0.1:4173
+```
+
+构建成功会输出类似：
+
+```
+✓ built in 4.2s
+dist/assets/index-xxxx.js    1,1xx kB │ gzip: 3xx kB
+```
+
+### A6. 端到端冒烟（可选）
+
+需要本机装有 Chrome 或 Edge（脚本使用 `puppeteer-core`，**不会下载 Chromium**）。
+
+```bash
+# 终端 1
+npm run dev
+# 终端 2
+npm run smoke
+```
+
+预期：
+
+```
+通过 17 / 17
+```
+
+---
+
+## 路径 B：数据库
+
+### B1. 确认 MySQL 已启动
+
+```bash
+# macOS / Linux
+mysql -h 127.0.0.1 -u root -p -e "SELECT VERSION();"
+```
+
+Windows 若提示 `mysql` 不是内部或外部命令，说明没加进 `PATH`，用完整路径：
+
+```bash
+# 默认安装位置，版本号按实际改
+"/c/Program Files/MySQL/MySQL Server 8.0/bin/mysql.exe" -u root -p -e "SELECT VERSION();"
+```
+
+> 后文统一用 `mysql` 代表该命令，Windows 用户自行替换为完整路径。
+
+### B2. 建库建表
+
+```bash
+mysql -h 127.0.0.1 -u root -p --default-character-set=utf8mb4 < db/schema.sql
+```
+
+`--default-character-set=utf8mb4` **不能省**，否则 Windows 中文环境可能写入乱码。
+
+该脚本会 `DROP DATABASE IF EXISTS charity_chain` 后重建，**可重复执行**。
+
+### B3. 灌入演示数据
+
+```bash
+mysql -h 127.0.0.1 -u root -p --default-character-set=utf8mb4 < db/seed.sql
+```
+
+脚本末尾会自动跑一次**汇总字段与明细的一致性自查**，预期输出：
+
+```
++-------------------+---------------+---------------+---------------+---------------+--------------+
+| project_no        | 存储_已筹     | 明细_已筹     | 存储_支出     | 明细_支出     | 可用余额     |
++-------------------+---------------+---------------+---------------+---------------+--------------+
+| PRJ20261120000001 |       5000000 |       5000000 |       1800000 |       1800000 |      3200000 |
+| PRJ20261125000002 |       2400000 |       2400000 |       1200000 |       1200000 |      1200000 |
+| PRJ20261128000003 |        800000 |        800000 |             0 |             0 |       800000 |
+| PRJ20261201000004 |             0 |             0 |             0 |             0 |            0 |
+| PRJ20261201000005 |             0 |             0 |             0 |             0 |            0 |
++-------------------+---------------+---------------+---------------+---------------+--------------+
+```
+
+**判断标准**：每一行的「存储_已筹 = 明细_已筹」「存储_支出 = 明细_支出」必须成立。任一行不等，说明种子数据被改坏了。
+
+金额单位是**分**，所以 `5000000` 表示 ¥50,000.00。
+
+### B4. 验证
+
+```bash
+mysql -h 127.0.0.1 -u root -p --default-character-set=utf8mb4 charity_chain -e "SHOW TABLES;"
+```
+
+应列出 **10 张表**：
+
+```
+blockchain_transaction   chain_task          charity_project    donation_record
+expense_record           file_attachment     operation_log      project_progress
+sys_role                 sys_user
+```
+
+再跑一致性校验（会重算每笔记录的 SHA-256 摘要，与数据库存储值逐条比对）：
+
+```bash
+cd db/tools && npm ci && cd ../..
+MYSQL_PWD='你的MySQL密码' node db/tools/verify-digest.js
+```
+
+> Windows 的 Git Bash 支持 `MYSQL_PWD='密码' node ... ` 这种前缀写法；PowerShell 请改用
+> `$env:MYSQL_PWD='密码'; node db/tools/verify-digest.js`。
+
+预期结尾：
+
+```
+校验通过：共 49 项，全部一致。
+```
+
+退出码为 `0`。若不为 0，见 [8.6](#86-摘要校验失败且差值恰好-8-小时)。
+
+### B5. 演示账号
+
+数据库中的账号密码哈希统一对应明文 **`Admin@123456`**（与前端 Mock 的 `Demo@123456` 不是同一套，注意区分）：
+
+| 角色 | 账号 | 密码 |
+|---|---|---|
+| 系统管理员 | `sysadmin` | `Admin@123456` |
+| 平台管理员 | `platform` | `Admin@123456` |
+| 公益组织 | `org_xinghuo` / `org_green` | `Admin@123456` |
+| 捐赠人 | `user_xiaoming` / `user_ayi` / `user_laowang` | `Admin@123456` |
+
+> 这些是**演示数据**，仅用于本地开发。账号体系的后端接口尚未实现，所以现在**无法用这些账号登录前端**。
+
+### B6. 重新生成种子数据（可选）
+
+修改 `db/tools/gen-seed.js` 后：
+
+```bash
+cd db/tools && node gen-seed.js && cd ../..
+mysql -h 127.0.0.1 -u root -p --default-character-set=utf8mb4 < db/seed.sql
+```
+
+生成器会在写文件前自校验「支出 ≤ 已筹」，并**真实计算**每条记录的摘要。
+
+---
+
+## 路径 C：区块链
+
+### C1. 安装依赖
+
+```bash
+cd contracts
+npm ci
+```
+
+约 630 个包（Hardhat toolbox 较重），首次 2~5 分钟。
+
+### C2. 编译合约
+
+```bash
+npx hardhat compile
+```
+
+首次运行会从 `binaries.soliditylang.org` 下载 `solc 0.8.20`（约 10 MB），需要网络。
+
+预期：`Compiled 1 Solidity file successfully`。产物在 `contracts/artifacts/`（已 gitignore）。
+
+### C3. 跑单元测试
+
+```bash
+npx hardhat test
+```
+
+预期结尾：
+
+```
+  26 passing (2s)
+```
+
+测试覆盖 TC-C01 ~ TC-C20：项目创建、捐赠、支出记账、余额不足拒绝、冲销、权限控制、以及「ABI 中不存在任何可修改历史记录的写方法」这条不可篡改断言。
+
+### C4. 启动本地链
+
+**新开一个终端**，保持在 `contracts` 目录：
+
+```bash
+npx hardhat node
+```
+
+预期输出 20 个测试账户及私钥，并持续打印 `eth_` 请求日志。**这个终端不要关**。
+
+> ⚠️ `npx hardhat node` 是**内存态**：进程退出即丢失全部链上数据。
+> 需要持久化请改用 `anvil --datadir ./chaindata --port 8545`（Foundry），chainId 同为 31337，本仓库配置无需修改。
+
+### C5. 部署合约
+
+回到**另一个终端**的 `contracts` 目录：
+
+```bash
+npx hardhat run scripts/deploy.js --network localhost
+```
+
+预期输出：
+
+```
+部署账户: 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+合约地址: 0x5FbDB2315678afecb367f032d93F642f64180aa3
+chainId: 31337
+区块高度: 1
+部署账户余额: 9999.999... ETH
+```
+
+地址通常固定为 `0x5FbDB2315678afecb367f032d93F642f64180aa3`（Hardhat 默认账户 0 的首个部署），但**以实际输出为准**。
+
+### C6. 确认产物已写入后端
+
+部署脚本会自动把地址与 ABI 写到后端资源目录，**不需要手工复制**：
+
+```bash
+cd ..
+cat backend/src/main/resources/chain/deployment.json
+```
+
+预期：
+
+```json
+{
+  "address": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "chainId": "31337",
+  "deployedAt": "...",
+  "deployer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "blockNumber": 1,
+  "network": "localhost"
+}
+```
+
+> 部署会使这个文件变动（`deployedAt`、`blockNumber`）。用 `git checkout -- backend/src/main/resources/chain/deployment.json` 可还原，**一般不需要提交**。
+
+### C7. 验证链上确实有合约
+
+```bash
+curl -s -X POST http://127.0.0.1:8545 \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","method":"eth_getCode","params":["0x5FbDB2315678afecb367f032d93F642f64180aa3","latest"],"id":1}'
+```
+
+返回的 `result` 是一长串 `0x6080604052...` 而不是 `0x`，说明合约已部署。
+
+---
+
+## 路径 D：后端
+
+### D1. 跑测试
+
+```bash
+cd backend
+mvn test
+```
+
+首次会下载依赖（3~8 分钟），预期结尾：
+
+```
+[INFO] Tests run: 58, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+### D2. 启动
+
+```bash
+mvn spring-boot:run
+```
+
+预期：
+
+```
+Tomcat started on port 8080 (http)
+Started CharityChainApplication in 2.2 seconds
+```
+
+**启动不需要 MySQL，也不需要链节点**——持久层与 Web3j 尚未引入。
+
+### D3. 验证统一响应体
+
+```bash
+curl -i http://127.0.0.1:8080/api/ping
+```
+
+预期：
+
+```
+HTTP/1.1 404
+X-Request-Id: 0e3b1c7a-...
+Content-Type: application/json
+
+{"code":"ERR-10003","message":"资源不存在","data":null,
+ "requestId":"0e3b1c7a-...","timestamp":"2026-12-03T10:12:31+08:00"}
+```
+
+逐项确认：
+
+| 检查点 | 期望 |
+|---|---|
+| HTTP 状态 | 404（HTTP 码与业务码必须同时正确） |
+| `code` | `ERR-10003`（文档 7.3 的「资源不存在」） |
+| `X-Request-Id` 响应头 | 与 body 里的 `requestId` **完全一致** |
+| `timestamp` | ISO-8601 带 `+08:00`，精确到秒 |
+| 中文 | 不乱码 |
+
+自定义追踪号也会被原样透传：
+
+```bash
+curl -s -H "X-Request-Id: trace-abc-0001" http://127.0.0.1:8080/api/nope
+# {"code":"ERR-10003",...,"requestId":"trace-abc-0001",...}
+```
+
+### D4. 打包成可执行 jar（可选）
+
+```bash
+mvn -DskipTests package
+java -jar target/charity-chain-backend-0.1.0-SNAPSHOT.jar
+```
+
+---
+
+## 3. 一次性跑全套（懒人版）
+
+四个终端窗口，互不干扰：
+
+| 终端 | 目录 | 命令 | 作用 |
+|---|---|---|---|
+| 1 | `contracts` | `npx hardhat node` | 本地链 |
+| 2 | `contracts` | `npx hardhat run scripts/deploy.js --network localhost` | 部署合约 |
+| 3 | `backend` | `mvn spring-boot:run` | 后端（8080） |
+| 4 | `frontend` | `npm run dev` | 前端（5173） |
+
+数据库只需在开始前执行一次（路径 B）。
+
+然后浏览器打开 <http://127.0.0.1:5173>。**注意**：此时前端仍走 Mock，登录与数据都是前端内置的；后端与链只是在跑，尚未被前端调用。
+
+---
+
+## 4. 验证清单（全部路径）
+
+按顺序勾选，任何一项不符先查 [常见问题](#5-常见问题)。
+
+| # | 命令 | 预期 |
+|---|---|---|
+| 1 | `node -v` | `v18` 以上 |
+| 2 | `cd frontend && npm ci && npm run build` | `✓ built in ...`，无报错 |
+| 3 | `cd frontend && npm run dev` + 打开 5173 | 首页正常渲染，无白屏 |
+| 4 | 用 `donor@demo.com` 登录 | 跳转 `/my/donations` |
+| 5 | 捐赠 ¥500 | 出现 `DNT` 单号，3 秒后转「已上链」 |
+| 6 | `mysql ... < db/schema.sql` | 无报错 |
+| 7 | `SHOW TABLES;` | 10 张表 |
+| 8 | `node db/tools/verify-digest.js` | `校验通过：共 49 项，全部一致。` |
+| 9 | `cd contracts && npx hardhat test` | `26 passing` |
+| 10 | 部署后 `cat deployment.json` | `address` 非空、`chainId` 为 `31337` |
+| 11 | `eth_getCode` | 返回 `0x6080...` 而非 `0x` |
+| 12 | `cd backend && mvn test` | `Tests run: 58, Failures: 0` |
+| 13 | `curl -i localhost:8080/api/ping` | 404 + `ERR-10003` + 一致的 requestId |
+
+---
+
+## 5. 常见问题
+
+### 5.1 `npm ci` 很慢或超时
+
+换国内镜像（不改动仓库文件）：
+
+```bash
+npm config set registry https://registry.npmmirror.com
+```
+
+或单次指定：
+
+```bash
+npm ci --registry=https://registry.npmmirror.com
+```
+
+装完可用 `npm config delete registry` 还原。
+
+### 5.2 Hardhat 编译卡在下载 solc
+
+`npx hardhat compile` 需要访问 `binaries.soliditylang.org`。若被墙：
+
+```bash
+# 方式一：走代理
+export HTTPS_PROXY=http://127.0.0.1:7890
+
+# 方式二：手动下载编译器放到缓存目录
+# 下载 soljson-v0.8.20+commit.a1b79de6.js 放到
+#   Windows: %USERPROFILE%\.cache\hardhat\compilers\0.8.20\
+#   macOS/Linux: ~/.cache/hardhat/compilers/0.8.20/
+```
+
+### 5.3 MySQL 连接报 `Public Key Retrieval is not allowed`
+
+MySQL 8 默认使用 `caching_sha2_password`。命令行加 `-p` 交互输入密码一般不受影响；**Java 连接串**需追加参数：
+
+```
+jdbc:mysql://127.0.0.1:3306/charity_chain?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
+```
+
+### 5.4 端口被占用
+
+```bash
+# Windows
+netstat -ano | findstr :5173
+# macOS / Linux
+lsof -i :5173
+```
+
+按 PID 结束后重试。前端也可临时换端口：`npm run dev -- --port 5174`。
+
+### 5.5 中文显示为 `???` 或乱码
+
+1. 执行 SQL 时务必带 `--default-character-set=utf8mb4`；
+2. Windows 终端先 `chcp 65001` 切换到 UTF-8；
+3. 确认库字符集：`SHOW CREATE DATABASE charity_chain;` 应为 `utf8mb4`。
+
+### 5.6 摘要校验失败且差值恰好 8 小时
+
+这是**时区解释问题，不是数据被篡改**。
+
+数据库里存的是 UTC，但 MySQL 会话时区为 `SYSTEM`（中国区即 `+08:00`），`UNIX_TIMESTAMP()` 会按本地时区解读，导致重算结果与存储值差 28800 秒。
+
+`db/schema.sql`、`db/seed.sql`、`db/tools/verify-digest.js` 内部都已固定 `SET time_zone='+00:00'`，正常执行不会触发。**只有你自己手写 SQL 校验时**才需要注意，请先执行：
+
+```sql
+SET time_zone = '+00:00';
+```
+
+### 5.7 Windows PowerShell 里 `&&` 报错
+
+PowerShell 5.x 不支持 `&&`。任选其一：
+
+- 改用 CMD 或 Git Bash；
+- 分开执行两条命令；
+- 升级到 PowerShell 7+。
+
+### 5.8 `npx hardhat node` 重启后前端显示「链上无记录」
+
+内存态节点的必然结果（设计文档风险 R-01）。重新执行 **C5 部署**即可；已有数据库记录与链上数据的对应关系靠业务单号确定，重新部署不会破坏数据一致性。
+
+正式演示建议改用持久化节点：
+
+```bash
+anvil --datadir ./chaindata --port 8545
+```
+
+### 5.9 `mvn test` 报 `invalid target release: 17`
+
+JDK 版本低于 17，或 `JAVA_HOME` 指向了旧版本：
+
+```bash
+java -version       # 确认 ≥ 17
+echo $JAVA_HOME     # 确认指向 JDK 17+
+```
+
+### 5.10 后端启动报 8080 已被占用
+
+上一轮的进程没退干净，或 IDEA 里还开着一个实例。见 [5.4](#54-端口被占用)。
+
+---
+
+## 6. 停止与清理
+
+```bash
+# 停止服务：在各终端按 Ctrl + C
+# 前端 / 合约 / 后端 都是前台进程，Ctrl+C 即退出
+```
+
+彻底清理：
+
+```bash
+# 删除数据库（会丢失全部演示数据）
+mysql -h 127.0.0.1 -u root -p -e "DROP DATABASE IF EXISTS charity_chain;"
+
+# 删除依赖与构建产物（可随时重装）
+rm -rf contracts/node_modules contracts/artifacts contracts/cache
+rm -rf frontend/node_modules frontend/dist
+rm -rf db/tools/node_modules
+cd backend && mvn clean
+```
+
+---
+
+## 7. 部署到服务器（参考，未在仓库内实现）
+
+本仓库面向本地演示，**没有提供**容器化或云部署脚本。若需要对外提供访问，建议：
+
+| 层 | 做法 |
+|---|---|
+| 前端 | `npm run build` 后把 `frontend/dist` 交给 Nginx 托管 |
+| 反代 | Nginx `location /api/ { proxy_pass http://127.0.0.1:8080; }`，前后端同源，**不需要开 CORS** |
+| 后端 | `java -jar` + systemd 守护，环境变量从 `/etc/charitychain/env` 注入 |
+| 数据库 | 独立 MySQL 实例，只允许后端网段访问 |
+| 链 | 演示用 Anvil 持久化；如需真实网络，需自建节点并妥善保管运营方私钥 |
+
+**不要把运营方私钥提交到仓库**。`.env` 已在 `.gitignore` 中排除，`.env.example` 里只有 Hardhat 公开测试私钥（全网公开，仅限本地链）。
+
+---
+
+## 8. 端口与目录速查
+
+| 项 | 值 |
+|---|---|
+| 前端 | <http://127.0.0.1:5173> |
+| 后端 | <http://127.0.0.1:8080> |
+| 链 RPC | <http://127.0.0.1:8545> |
+| 数据库 | `127.0.0.1:3306/charity_chain` |
+| 合约地址 | `backend/src/main/resources/chain/deployment.json` |
+| 数据库脚本 | `db/schema.sql`、`db/seed.sql` |
+| 设计文档 | `CharityChain-项目设计文档-v2.0.md` |
+| 视觉规范 | `设计规范.md` |
+
+---
+
+## 9. 接下来读什么
+
+| 你想做的事 | 看这里 |
+|---|---|
+| 了解系统设计、状态机、表结构、接口契约 | [CharityChain-项目设计文档-v2.0.md](../CharityChain-项目设计文档-v2.0.md) |
+| 改前端、加页面、遵守视觉规范 | [frontend/README.md](../frontend/README.md)、[设计规范.md](../设计规范.md) |
+| 写后端接口、用统一响应/异常/摘要 | [backend/README.md](../backend/README.md) |
+| 改表结构、理解演示数据 | [db/README.md](../db/README.md) |

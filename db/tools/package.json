@@ -1,0 +1,13 @@
+{
+  "name": "charitychain-db-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "数据库辅助脚本：生成种子数据（含按 5.5 规范计算的摘要）",
+  "scripts": {
+    "gen-seed": "node gen-seed.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "js-sha3": "^0.9.3"
+  }
+}

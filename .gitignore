@@ -1,0 +1,62 @@
+# ===== 环境变量（含密钥，绝不入库）=====
+.env
+.env.local
+.env.*.local
+*.env
+!.env.example
+
+# ===== Node / 前端 =====
+node_modules/
+dist/
+dist-ssr/
+.vite/
+# 冒烟测试截图（本地核对用，不入库）
+.shots/
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# ===== Hardhat / 合约产物 =====
+contracts/artifacts/
+contracts/cache/
+contracts/typechain-types/
+contracts/coverage/
+contracts/coverage.json
+# 本地链持久化数据（体积大且因机器而异）
+contracts/chaindata/
+contracts/.openzeppelin/
+
+# ===== Java / Maven =====
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+.mvn/wrapper/maven-wrapper.properties
+build/
+
+# ===== 运行时产物 =====
+logs/
+uploads/
+*.log
+heapdump*
+
+# ===== IDE =====
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 本地数据库备份 =====
+*.sql.gz
+db/backup/
+
+# ===== 工作区工具 =====
+.workbuddy/
