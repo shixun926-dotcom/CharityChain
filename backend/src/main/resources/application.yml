@@ -14,11 +14,49 @@ spring:
   mvc:
     problemdetails:
       enabled: false              # 统一走 ApiResponse，不使用 RFC 7807
+  datasource:
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:charity_chain}?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 8000
+      pool-name: CharityChainHikari
+  sql:
+    init:
+      mode: never                 # 建库走 db/schema.sql，禁止应用启动时自动执行 DDL
 
 app:
   biz:
-    # 单号序列提供方：memory = 进程内计数（仅开发/演示）；持久化层落地后改为 db
-    biz-no-provider: memory
+    # 单号序列提供方：memory = 进程内计数（重启后重复，仅本地调试）；db = sys_sequence 表取号（默认）
+    biz-no-provider: ${APP_BIZ_NO_PROVIDER:db}
+
+  jwt:
+    # 签名密钥：必须由环境变量提供，>= 32 字符，禁止把真实密钥提交进 Git（文档 2.4）
+    # 生成方式：openssl rand -base64 48
+    secret: ${APP_JWT_SECRET:}
+    expire-minutes: ${APP_JWT_EXPIRE_MINUTES:120}
+
+  chain:
+    # 上链调度器总开关（文档 4.5）。关闭时任务停留在 PENDING，业务不阻塞
+    scheduler-enabled: ${CHAIN_SCHEDULER_ENABLED:true}
+    # 网关模式：mock = 本地模拟出块（阶段二演示用）；web3j = 真实合约调用（阶段三实现）
+    gateway-mode: ${CHAIN_GATEWAY_MODE:mock}
+    max-retry: ${CHAIN_TASK_MAX_RETRY:5}
+    sending-timeout-seconds: 300   # SENDING 超时回收，防进程崩溃后任务卡死
+    dispatch-batch-size: 50
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
 
 logging:
   level:

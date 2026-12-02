@@ -57,15 +57,19 @@ CharityChain/
 │   ├── schema.sql
 │   ├── seed.sql
 │   └── tools/{gen-seed.js, verify-digest.js}
-├── backend/                    # Spring Boot（公共层已完成）
+├── backend/                    # Spring Boot（业务主线已完成）
 │   ├── pom.xml
+│   ├── scripts/e2e.mjs         # 20 项端到端冒烟（连真实 MySQL）
 │   ├── src/main/java/com/charitychain/
-│   │   ├── common/{api,constant,exception,util,config,web}
-│   │   └── CharityChainApplication.java
-│   ├── src/main/resources/{application.yml, ValidationMessages.properties}
+│   │   ├── common/{api,constant,exception,util,config,web,mapper}
+│   │   ├── auth/               # JWT 认证（API-01~04）
+│   │   ├── user/               # 用户与我的捐赠
+│   │   ├── project/            # 项目模块（API-20~32）
+│   │   ├── donation/           # 捐赠模块（API-40/41/06）
+│   │   ├── expense/            # 支出与冲销（API-50~55）
+│   │   └── chain/              # Outbox 调度 + Mock 网关（阶段三换 Web3j）
 │   ├── src/main/resources/chain/{deployment.json, CharityChain.abi}
-│   ├── src/test/java/...        # 58 项测试
-│   └── README.md                # 公共层使用约定（异常、响应、摘要、单号）
+│   └── src/test/java/...        # 98 项测试
 ├── frontend/                   # Vue 3 SPA（骨架 + 首批页面已完成）
 │   ├── src/{api,components,layouts,router,stores,styles,utils,views}
 │   ├── scripts/smoke.mjs       # 真实浏览器端到端冒烟（17 项）
@@ -80,36 +84,35 @@ CharityChain/
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 一 | 设计文档、DDL、合约、工程骨架 + 前端基座 | **已完成** |
-| 二 | 业务主线（不含链） | 进行中（前端已完成，后端公共层已完成，业务模块待开发） |
-| 三 | 链接入、上链任务、验证 | 未开始 |
+| 二 | 业务主线（不含链）：持久层、认证、项目、捐赠、支出、上链调度 | **已完成（2026-12-02，20 项端到端验证通过）** |
+| 三 | 真实链接入（Web3j 网关）、链上链下验证 | 未开始（调度器与网关接口已就绪，替换 Mock 网关即可） |
 | 四 | 联调、测试、答辩材料 | 未开始 |
 
 ### 已完成
 
 | 模块 | 交付物 | 验证结果 |
 |---|---|---|
-| 设计文档 | v2.0 + v2.0.1 修正 | 章节完整，含 15 项待确认点 |
-| 智能合约 | `CharityChain.sol`（375 行，与文档 5.3.1 逐字一致） | `hardhat compile` 通过；**26 项单元测试全绿**；已实际部署到本地链，地址 `0x5FbDB2315678afecb367f032d93F642f64180aa3` |
-| 数据库 | `schema.sql` 10 表 + `seed.sql` 42 笔捐赠 / 6 笔支出 | 建表成功；**6 项约束（CHECK/唯一/外键）实测均正确拦截脏数据**；**49 项一致性校验全通过** |
-| 合约产物 | `deployment.json` + `CharityChain.abi` 已生成到后端资源目录 | 16 个函数签名与合约一致 |
-| 前端骨架 | Vite + Vue 3 + Pinia + Element Plus，设计令牌按《设计规范》§9.1 原样落地 | `vite build` 通过 |
-| 前端页面 | 首页、项目列表、项目详情（含捐赠弹窗与上链轮询）、登录、链上核验、我的捐赠、两个后台概览 | **17 项浏览器冒烟全通过** |
-| 前端接入层 | `request.js`（Bearer / 幂等键 / 统一错误码）+ `mock.js`（含幂等重放与异步上链） | 后端就绪后改 `VITE_USE_MOCK=false` 即可切换 |
-| 后端公共层 | `ApiResponse` / `PageResult` / `ErrorCode`（45 项）/ `BizException` / `GlobalExceptionHandler` / `RequestIdFilter` / `JacksonConfig` / `DigestService` / `MoneyUtils` / `BizNoGenerator` | **`mvn test` 58 项全通过**；`mvn package` 成功；启动后真实 HTTP 验证响应体、追踪号、时间格式均正确 |
-| 摘要一致性 | `DigestService` 与文档 5.5.5 向量、`db/tools/gen-seed.js` 种子数据三重交叉验证 | 7 条固定向量全部一致（Java == Node == 文档） |
+| 设计文档 | v2.0 + v2.0.1 + v2.2 修订 | 章节完整，含 15 项待确认点 |
+| 智能合约 | `CharityChain.sol`（与文档 5.3.1 逐字一致） | `hardhat compile` 通过；**26 项单元测试全绿** |
+| 数据库 | 11 张表（含 v2.2 新增的 `sys_sequence`）+ 演示数据 | 约束实测拦截脏数据；**53 项一致性校验全通过** |
+| 前端 | Vue 3 SPA（8 个页面，Mock 模式可独立演示） | **17 项浏览器冒烟全通过** |
+| 后端公共层 | 响应体 / 错误码 / 异常 / 摘要 / 单号 / keccak 派生 | **98 项测试全绿**（含与 Node js-sha3 的交叉验证） |
+| 认证模块 | API-01~04：注册 / 登录 / me / 改密码，JWT + 登录锁定 | 端到端验证（锁定、账号禁用即失效） |
+| 项目模块 | API-20~32：公开查询 / 组织 CRUD / 提交审核 / 管理端审核 | 审核通过 → PUBLISHING → 上链确认 → PUBLISHED 全链路实测 |
+| 捐赠模块 | API-40/41/06：幂等创建 / 轮询 / 我的捐赠，BIZ-06~10 全实现 | 幂等重放、金额上限、累计上限、raised_amount 条件更新实测 |
+| 支出模块 | API-50~55：申请 / 审核（双重余额校验）/ 冲销（BIZ-21~23） | spent_amount 累加与冲销回补实测 |
+| 上链调度 | Outbox：同事务建任务、2s 调度、乐观抢占、指数退避、SENDING 超时回收 | 状态机测试 + Mock 网关全链路实测（阶段三换 Web3j 网关零改动） |
 
 ### 待开发
 
 | 优先级 | 模块 | 说明 |
 |---|---|---|
-| P0 | 认证与用户 | 注册、登录、JWT 认证链路、账号管理（API-01 ~ API-11），依赖已完成的 `ErrorCode` / `BizException` |
-| P0 | 持久层 | MyBatis-Plus 配置、10 张表的 Entity/Mapper，`BizNoSequenceProvider` 换 DB 实现 |
-| P1 | 项目模块 | CRUD + 审核 + 状态机（API-20 ~ API-32） |
-| P1 | 捐赠模块 | 创建捐赠 + 幂等 + 上链任务落库（API-40 ~ API-42） |
-| P1 | 上链调度 | `ChainTaskScheduler` + `ChainGateway`，这是全项目最关键的可靠性设计 |
-| P2 | 支出模块 | 申请、审核、双余额校验、冲销 |
-| P2 | 验证与统计 | 链上链下比对（复用 `DigestService.matches` 与 `canonicalString`）、资金流向聚合 |
-| P3 | 前端剩余页面 | 项目表单、组织项目/支出管理、管理后台审核与任务列表、注册页 |
+| P0 | Web3j 网关 | 实现 `ChainGateway` 接口读 `deployment.json` + ABI 发真实交易（调度器/回写零改动） |
+| P0 | 验证与统计 | API-22/60~67、70~76：链上链下比对（复用 `DigestService.matches`）、资金聚合 |
+| P1 | 文件上传 | API-74/75：证明材料、封面（当前支出证明哈希由前端传入，已在文档 14.2 标注缺口） |
+| P1 | 系统管理 | API-05/07~11：资料修改、用户治理 |
+| P2 | 前端剩余页面 | 项目表单、组织支出管理、管理后台审核与任务列表、注册页 |
+| P2 | 前端接真后端 | `.env.development` 改 `VITE_USE_MOCK=false`（字段命名已与 Mock 对齐） |
 
 ## 快速启动
 
@@ -172,24 +175,27 @@ npm run dev        # http://localhost:5173
 
 ### 4. 后端
 
+后端阶段二起依赖 MySQL（建库见上文第 1 步），并要求提供 JWT 密钥：
+
 ```bash
+# 设置环境变量（Windows PowerShell 用 $env:APP_JWT_SECRET="..."）
+export APP_JWT_SECRET=$(openssl rand -base64 48)
+export DB_PASSWORD='你的MySQL密码'
+
 cd backend
-mvn test             # 58 项测试，全绿
+mvn test             # 98 项测试，全绿
 mvn spring-boot:run  # http://localhost:8080
 ```
 
-当前只有公共层，没有业务接口，因此访问任意路径都会得到统一格式的 404：
+**端到端冒烟**（服务启动后执行，需要 MySQL 与演示数据就绪）：
 
 ```bash
-curl -i http://localhost:8080/api/ping
-# HTTP/1.1 404
-# X-Request-Id: aff0a4bf-...
-# {"code":"ERR-10003","message":"资源不存在","data":null,
-#  "requestId":"aff0a4bf-...","timestamp":"2026-12-02T13:56:16+08:00"}
+node backend/scripts/e2e.mjs   # 20 项断言：登录→建项目→审核→捐赠→支出→冲销全链路
 ```
 
-启动**不依赖 MySQL 与链节点**（尚未引入持久层与 Web3j）。公共层约定见
-[backend/README.md](./backend/README.md)。
+> 注意：阶段二的上链走 **Mock 网关**（模拟出块，2 秒内确认），Outbox 调度、状态机、
+> 业务回写全部是真实逻辑；阶段三实现 Web3j 网关后改 `CHAIN_GATEWAY_MODE=web3j` 即切换。
+> 详见 [backend/README.md](./backend/README.md)。
 
 ## 环境变量
 

@@ -8,15 +8,16 @@ import com.charitychain.common.web.RequestIdFilter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -43,14 +44,31 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>断言的是「前端实际收到什么」：HTTP 状态、{@code code}、{@code message}、
  * {@code data.fieldErrors}、{@code requestId}、时间格式，以及<b>错误信息不泄露内部细节</b>。</p>
+ *
+ * <p>用 standalone MockMvc 而不是 {@code @WebMvcTest}：后者会扫描全部 Controller，
+ * 把 auth/project 等业务 Bean 连带拖进切片，需要 mock 掉整个持久层才能启动——
+ * 而本测试只关心异常处理与响应体，standalone 既快又稳。</p>
  */
-@WebMvcTest
-@Import({GlobalExceptionHandlerTest.TestEndpoint.class, GlobalExceptionHandler.class,
-        JacksonConfig.class, RequestIdFilter.class})
 class GlobalExceptionHandlerTest {
 
-    @Autowired
     private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        // 复用 JacksonConfig 的时间序列化器，保证 timestamp 格式断言的是真实输出
+        var builder = org.springframework.http.converter.json.Jackson2ObjectMapperBuilder.json();
+        new JacksonConfig().charityChainJacksonCustomizer().customize(builder);
+
+        LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
+        validator.afterPropertiesSet();
+
+        mockMvc = MockMvcBuilders.standaloneSetup(new TestEndpoint())
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setValidator(validator)
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(builder.build()))
+                .addFilters(new RequestIdFilter())
+                .build();
+    }
 
     // ==================================================================
     // 一、成功路径

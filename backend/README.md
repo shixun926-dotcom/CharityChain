@@ -1,175 +1,102 @@
-# 后端 · 公共层
+# 后端（charity-chain-backend）
 
-Spring Boot 3.5（Java 17 字节码），当前只包含**公共层**：统一响应、错误码、异常处理、
-参数校验、摘要服务、金额与单号工具。**尚未引入持久层与 Web3j**，因此启动不依赖 MySQL 与链节点。
+Spring Boot 3.5.6 + Java 17 + MyBatis-Plus 3.5.7 + Spring Security/JWT + BouncyCastle（keccak）。
 
-```bash
-mvn test              # 58 项测试
-mvn spring-boot:run   # http://localhost:8080
-```
+阶段二（业务主线）已交付：认证、项目、捐赠、支出/冲销、上链调度（Outbox + Mock 网关）。
+**`mvn test` 98 项全绿；`backend/scripts/e2e.mjs` 20 项端到端断言全通过（连真实 MySQL）。**
 
----
-
-## 一、目录与职责
-
-```text
-common/
-├── api/         ApiResponse、PageResult、ErrorCode、ValidationErrorData
-├── constant/    CommonConstants（时区/请求头/分页）、RecordType（摘要类型）
-├── exception/   BizException、FieldErrorItem、GlobalExceptionHandler
-├── util/        DigestService、MoneyUtils、BizNoGenerator(+Type/SequenceProvider)
-├── config/      JacksonConfig（时间格式）、TimeConfig（Clock）
-└── web/         RequestContext、RequestIdFilter
-```
-
-依赖方向是单向的：`controller → service → util`，`api/exception` 被所有层依赖，
-**`util` 不反向依赖 `web` 之外的业务模块**。
-
----
-
-## 二、写一个接口的标准姿势
-
-```java
-@RestController
-@RequestMapping("/api/projects")
-public class ProjectController {
-
-    private final ProjectService projectService;
-
-    @GetMapping("/{projectNo}")
-    public ApiResponse<ProjectVO> detail(@PathVariable String projectNo) {
-        return ApiResponse.ok(projectService.detail(projectNo));
-    }
-}
-```
-
-四条约定：
-
-| 约定 | 说明 |
-|---|---|
-| 返回值用 `ApiResponse<T>` | 不要返回 `ResponseEntity` 拼 body；HTTP 状态由 `GlobalExceptionHandler` 统一决定 |
-| 分页用 `PageResult<T>` | `page` 从 1 开始，`size` 上限 100 |
-| 校验用注解 | `@Valid @RequestBody`、`@RequestParam @Min(1)`；中文文案已在 `ValidationMessages.properties` |
-| 业务失败抛 `BizException` | 不要 `return ApiResponse.of(...)`，否则 HTTP 状态会变成 200 |
-
-失败示例：
-
-```java
-// 用错误码默认文案
-throw new BizException(ErrorCode.BALANCE_NOT_ENOUGH);
-
-// 需要补充上下文时覆盖文案
-throw new BizException(ErrorCode.BALANCE_NOT_ENOUGH, "可用余额不足，当前 ¥18,000.00");
-
-// 参数类失败，带字段明细（前端据此高亮表单）
-throw BizException.param("amountCent", "单笔捐赠不得超过 ¥10,000");
-```
-
-响应形状（文档 7.2）：
-
-```json
-{ "code": "0", "message": "ok", "data": {}, "requestId": "9f3a7c21-...", "timestamp": "2026-12-02T12:31:12+08:00" }
-```
-
-> `data` 即使为 `null` 也会输出（`@JsonInclude(ALWAYS)`），前端不必判断字段是否存在。
-> `code` 固定是**字符串** `"0"`，不要改成数字。
-
----
-
-## 三、摘要服务（最容易出事的一块）
-
-摘要必须三方一致：链下计算、链上存储、验证重算。口径见文档 5.5，实现唯一入口是
-`DigestService`，**任何模块都不得自行拼接字符串**。
-
-```java
-String digest = digestService.digestDonation(donationNo, projectNo, amountCent, donatedAtEpoch, donorRef);
-String onChain = digestService.toOnChainDigest(digest);   // "0x" + 64 hex
-boolean ok = digestService.matches(storedDigest, chainDigest); // 忽略 0x 与大小写
-```
-
-四个便捷方法：
-
-| 方法 | `extra` 内容 |
-|---|---|
-| `digestProject(projectNo, targetAmountCent, startAtEpoch)` | 目标金额 |
-| `digestDonation(donationNo, projectNo, amountCent, donatedAtEpoch, donorRef)` | 小写派生地址 |
-| `digestExpense(expenseNo, projectNo, amountCent, occurredAtEpoch, categoryCode, proofSha256Hex)` | `分类码:SHA256`（无证明用 64 个 0） |
-| `digestReversal(reversalNo, projectNo, amountCent, occurredAtEpoch, originalExpenseNo)` | 被冲销支出单号 |
-
-实现细节：
-
-- **入参规范化**：单号去空格转大写；派生地址转小写；分类码转大写；证明摘要转小写。
-- **严格校验**：金额 ≤ 0、时间戳 ≤ 0、零地址、非 64 位 hex、`extra` 含 `|` 一律拒绝，
-  抛 `ERR-10002` 并指向具体字段——摘要算错属于数据完整性事故，不能静默容忍。
-- **时间一律用秒级 epoch**（`long`），不要传 `LocalDateTime`：毫秒与时区解释差异会导致
-  「数据没改但验证失败」。
-- `canonicalString(...)` 返回参与哈希的原串，用于验证页的差异对比展示。
-
-固定向量测试在 `DigestServiceTest`：文档 5.5.5 的 4 条 + 数据库种子的 3 条。
-改拼装逻辑必然红灯，这是刻意的。
-
----
-
-## 四、金额与单号
-
-```java
-MoneyUtils.formatYuan(500_000L);        // "¥5,000.00"
-MoneyUtils.yuanToCent(new BigDecimal("50.00")); // 5000，三位小数会抛错而不是四舍五入
-
-String no = bizNoGenerator.next(BizNoType.DONATION); // DNT20261202000001
-```
-
-| 类型 | 格式 |
-|---|---|
-| `PROJECT` / `DONATION` / `EXPENSE` / `REVERSAL` | 前缀 + `yyyyMMdd` + 6 位序号 |
-| `CHAIN_TASK` | `TASK` + `yyyyMMddHHmmss` + 6 位序号 |
-
-> ⚠️ 当前默认的 `InMemoryBizNoSequenceProvider` 是**进程内计数**，重启后从 1 重新开始。
-> 单实例演示可用；接持久层时必须换成 DB/Redis 实现（实现 `BizNoSequenceProvider`，
-> 并把 `app.biz.biz-no-provider` 改为对应值）。
-
----
-
-## 五、追踪号
-
-`RequestIdFilter` 读取 `X-Request-Id`（非法则重新生成 UUID），写入 ThreadLocal 与 MDC，
-回写响应头，请求结束清理。日志 pattern 已带 `%X{requestId}`：
-
-```text
-2026-12-02 13:56:17 WARN  [aff0a4bf-aa12-4427-a800-f8400b45b5e4] c.c.c.e.GlobalExceptionHandler - 资源不存在 path=/api/ping
-```
-
-用户报障时报这串，就能在日志里定位到那一次请求。
-
----
-
-## 六、异常处理矩阵
-
-| 异常 | HTTP | code |
-|---|---|---|
-| `BizException` | 由 `ErrorCode` 决定 | 对应错误码 |
-| `MethodArgumentNotValidException` / `BindException` / `ConstraintViolationException` | 400 | `ERR-10002` + `data.fieldErrors` |
-| `HttpMessageNotReadableException` | 400 | `ERR-10001` |
-| `NoResourceFoundException` | 404 | `ERR-10003` |
-| `HttpRequestMethodNotSupportedException` | 405 | `ERR-10004` |
-| `MaxUploadSizeExceededException` | 413 | `ERR-50002` |
-| 其他 `Exception` | 500 | `ERR-10006`（**不返回堆栈**） |
-
-新增错误码时，必须同步文档 7.3 的错误码表与前端 `constants.js`，否则前端只能显示兜底文案。
-
----
-
-## 七、测试
+## 启动
 
 ```bash
-mvn test
+# 必需环境变量（缺一启动即失败，见 JwtProperties 的 fail-fast）
+export APP_JWT_SECRET=$(openssl rand -base64 48)   # >= 32 字符，禁止提交真实值
+export DB_PASSWORD='你的MySQL密码'                  # 数据库需先执行 db/schema.sql + db/seed.sql
+
+mvn spring-boot:run        # 8080
+# 或打包后运行
+mvn -DskipTests package && java -jar target/charity-chain-backend-0.1.0-SNAPSHOT.jar
 ```
 
-| 测试类 | 覆盖 |
-|---|---|
-| `DigestServiceTest` | 7 条固定向量、规范化、敏感性、全部非法入参 |
-| `GlobalExceptionHandlerTest` | 真实 MVC 管道：200/400/404/405/409/500、`requestId` 回写、堆栈不外泄 |
-| `ApiResponseTest` / `PageResultTest` | 响应形状、页数计算、边界拒绝 |
-| `MoneyUtilsTest` / `BizNoGeneratorTest` | 金额精度、单号格式与时区、序号用尽 |
+数据库连接读取 `DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD`（默认 127.0.0.1:3306/charity_chain/root）。
+JDBC 已固定 `connectionTimeZone=UTC`——库里所有 DATETIME 存 UTC，这是摘要可重算的前提（文档 0.2）。
 
-`@WebMvcTest` 不启动数据库与链，跑一遍约 5 秒，适合每次改动后执行。
+## 包结构
+
+```
+com.charitychain
+├── common/                 # 公共层（上一阶段交付，未改动职责）
+│   ├── api/                # ApiResponse / PageResult / ErrorCode(45 项)
+│   ├── exception/          # BizException / GlobalExceptionHandler
+│   ├── util/               # DigestService / MoneyUtils / BizNoGenerator / Keccak256 / DonorRefDeriver
+│   ├── mapper/             # SysSequenceMapper（单号取号）
+│   ├── config/             # SecurityConfig / MybatisPlusConfig / JacksonConfig / TimeConfig / CryptoConfig
+│   └── web/                # RequestIdFilter / RequestContext
+├── auth/                   # API-01~04：注册/登录/me/改密码，JwtTokenProvider + JwtAuthenticationFilter
+├── user/                   # 用户实体与 /api/users/me/donations（API-06）
+├── project/                # API-20~32：公开查询、组织 CRUD+提交、管理端审核
+├── donation/               # API-40/41/06：幂等创建（202）、轮询、我的捐赠
+├── expense/                # API-50~55：申请、审核、冲销
+└── chain/                  # Outbox：ChainTaskService(写) / ChainTaskScheduler(调度) / ChainGateway(网关)
+```
+
+## 写一个新接口的固定姿势
+
+1. **Controller** 只做参数绑定（`@Valid` DTO）与响应组装，业务判断一律下沉；
+2. **Service** 入口做两层校验：角色（由 SecurityConfig 的 URL 分级保证）+ **数据归属**
+   （`entity.orgUserId == currentUserId`，违反抛 `ERR-30301/40301`）；
+3. 状态流转用**条件更新**（`UPDATE ... WHERE id=? AND status=?`），受影响行数为 0 即抛
+   `ERR-30003`——先查后写的并发窗口一律不允许；
+4. 需要上链的写操作，在同一事务里调 `ChainTaskService.createPending(...)`
+   （传播级别 MANDATORY，脱离事务会直接抛异常，防孤儿任务）；
+5. 金额一律「分」（long），时间一律 UTC（`LocalDateTime`，JDBC 会话时区已固定 UTC）。
+
+## 上链调度（文档 4.5，阶段三前用 Mock 网关）
+
+| 环节 | 现状 |
+|---|---|
+| Outbox 写入 | `ChainTaskService.createPending`，与业务表同一事务（`uk_task_biz` 唯一索引防重复投递） |
+| 调度 | `ChainTaskScheduler`，2s 一轮，乐观抢占 `markSending`，单线程规避 nonce 问题 |
+| 失败处置 | TRANSIENT → 指数退避 5/15/45/135/405s（上限 10 分钟），PERMANENT → 直接 DEAD + 业务置 FAILED |
+| 崩溃恢复 | `SENDING` 超 5 分钟未更新 → 回收为 RETRY_WAIT（必须实现，否则 OOM 后任务永久卡死） |
+| 网关 | `app.chain.gateway-mode=mock`（默认）：确定性 txHash 模拟出块；阶段三实现 `Web3jChainGateway` 即可切换 |
+
+确认后的业务回写（`ChainTaskExecutor.confirmSuccess`）：
+
+| bizType | 副作用 |
+|---|---|
+| PROJECT | `PUBLISHING → PUBLISHED`，回填 `chain_project_key` |
+| DONATION | `PENDING → CONFIRMED`，`raised_amount += amount` |
+| EXPENSE | `APPROVED → CONFIRMED`，`spent_amount += amount`（带余额条件） |
+| REVERSAL | 冲销 CONFIRMED + 原支出 `REVERSED` + `spent_amount -= 原金额`（改状态生效，不做负数聚合） |
+
+## 安全要点（文档 2.4）
+
+- JWT HS256，`sub=userId`，2 小时；`APP_JWT_SECRET` 缺失或 < 32 字符启动即失败；
+- 每次请求查库校验 `sys_user.status`——管理员禁用账号后，未过期 token 立即失效；
+- 登录失败统一 `ERR-20001`（不区分账号不存在/密码错误，防枚举）；连续 5 次锁 15 分钟；
+- BCrypt cost=10；权限点存在 `sys_role.permissions`（JSON），`/api/auth/me` 返回给前端。
+
+## 单号与序列（v2.2）
+
+`app.biz.biz-no-provider=db`（默认）：`sys_sequence` 表原子取号，跨重启唯一。
+取号用「upsert + 读回 seq 列」两步——**不能用 `LAST_INSERT_ID()` 读业务序号**：
+首次插入走 INSERT VALUES 分支不会设置它，池化连接上会读到其他表的残留自增值甚至 0，
+表现为间歇性「当日单号已用尽」。详见 `db/schema.sql` 第 11 节注释。
+
+## 测试
+
+```bash
+mvn test                                  # 98 项
+node scripts/e2e.mjs                      # 20 项端到端（需服务已启动、库已初始化）
+```
+
+覆盖：摘要 7 条固定向量（Java==Node==文档）、keccak 派生与 js-sha3 交叉验证、
+JWT 往返/过期/篡改、四个业务服务的状态机与校验（Mockito）、调度器成功/退避/DEAD/冲销回写、
+异常处理器（standalone MockMvc）。
+
+## 已知边界（如实说明，勿掩盖）
+
+1. 上链走 Mock 网关，`blockchain_transaction.contract_address` 是占位零地址；
+2. 支出证明材料：文件上传（API-74）未实现，`proofSha256` 由前端传入或全零占位（文档 14.2）；
+3. API-42（全量捐赠）、API-60~67（验证/交易）、70~76（统计/文件/日志）未实现；
+4. `@Scheduled` 调度器在数据库不可达时按轮次 WARN 降级，恢复后自动继续。

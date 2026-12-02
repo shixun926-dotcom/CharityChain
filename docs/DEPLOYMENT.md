@@ -15,15 +15,16 @@
 | 路径 | 需要什么 | 你能看到什么 | 耗时 |
 |---|---|---|---|
 | **A 前端** | Node.js | 完整界面：首页、项目列表/详情、捐赠、链上核验、登录、两个后台 | 约 5 分钟 |
-| **B 数据库** | MySQL 8 | 10 张表 + 7 账号 / 5 项目 / 42 笔捐赠 / 6 笔支出，并通过 49 项一致性校验 | 约 3 分钟 |
+| **B 数据库** | MySQL 8 | 11 张表 + 7 账号 / 5 项目 / 42 笔捐赠 / 6 笔支出，并通过 49 项一致性校验 | 约 3 分钟 |
 | **C 区块链** | Node.js | 合约编译、26 项单元测试、部署到本地链并拿到合约地址 | 约 8 分钟（首次需下载编译器） |
-| **D 后端** | JDK 17+、Maven | 58 项测试；启动后可用 `curl` 验证统一响应体与错误码 | 约 5 分钟（首次需下载依赖） |
+| **D 后端** | JDK 17+、Maven、MySQL | 98 项测试；启动后跑 **20 项端到端业务链**（登录→建项目→审核→捐赠→支出→冲销） | 约 10 分钟 |
 
-> **重要**：后端目前只有**公共层**（统一响应、异常、错误码、摘要、单号），**没有业务接口**。因此：
-> - 前端必须保持 `VITE_USE_MOCK=true`，否则所有请求都会 404；
-> - 访问后端任意路径都会返回统一格式的 404，这是**预期行为**，不是部署失败。
+> **重要**：后端阶段二已实现业务主线（认证 / 项目 / 捐赠 / 支出 / 上链调度），但要注意两点：
+> - 上链走 **Mock 网关**（本地模拟出块，2 秒内确认）；Outbox 调度、状态机、业务回写是真实逻辑，
+>   阶段三实现 Web3j 网关后改 `CHAIN_GATEWAY_MODE=web3j` 即切换；
+> - 前端默认仍走内置 Mock（`VITE_USE_MOCK=true`），与后端字段命名已对齐，切换只需改环境变量。
 >
-> 这四项都不需要真实支付渠道，也不消耗任何真实资产。
+> 四个路径都不需要真实支付渠道，也不消耗任何真实资产。
 
 ---
 
@@ -253,12 +254,12 @@ mysql -h 127.0.0.1 -u root -p --default-character-set=utf8mb4 < db/seed.sql
 mysql -h 127.0.0.1 -u root -p --default-character-set=utf8mb4 charity_chain -e "SHOW TABLES;"
 ```
 
-应列出 **10 张表**：
+应列出 **11 张表**（v2.2 新增 `sys_sequence`）：
 
 ```
 blockchain_transaction   chain_task          charity_project    donation_record
 expense_record           file_attachment     operation_log      project_progress
-sys_role                 sys_user
+sys_role                 sys_sequence        sys_user
 ```
 
 再跑一致性校验（会重算每笔记录的 SHA-256 摘要，与数据库存储值逐条比对）：
@@ -411,17 +412,26 @@ curl -s -X POST http://127.0.0.1:8545 \
 
 ## 路径 D：后端
 
-### D1. 跑测试
+### D0. 前置：数据库已初始化（路径 B 必须先完成）
+
+后端启动时连接 `charity_chain` 库（默认 `127.0.0.1:3306`），并通过 `sys_sequence` 表取业务单号。
+
+### D1. 设置环境变量并跑测试
 
 ```bash
+# JWT 密钥：>= 32 字符，缺失或过短启动即失败（有意为之，文档 2.4）
+# Windows PowerShell：$env:APP_JWT_SECRET="..."
+export APP_JWT_SECRET=$(openssl rand -base64 48)
+export DB_PASSWORD='你的MySQL密码'
+
 cd backend
 mvn test
 ```
 
-首次会下载依赖（3~8 分钟），预期结尾：
+预期结尾：
 
 ```
-[INFO] Tests run: 58, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 98, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
@@ -435,68 +445,71 @@ mvn spring-boot:run
 
 ```
 Tomcat started on port 8080 (http)
-Started CharityChainApplication in 2.2 seconds
+Started CharityChainApplication in 4.7 seconds
 ```
 
-**启动不需要 MySQL，也不需要链节点**——持久层与 Web3j 尚未引入。
+### D3. 端到端冒烟（20 项业务链断言）
 
-### D3. 验证统一响应体
+服务启动后，**另开一个终端**（不需要 node_modules，Node 18+ 自带 fetch）：
 
 ```bash
-curl -i http://127.0.0.1:8080/api/ping
+node backend/scripts/e2e.mjs
 ```
 
 预期：
 
 ```
-HTTP/1.1 404
-X-Request-Id: 0e3b1c7a-...
-Content-Type: application/json
-
-{"code":"ERR-10003","message":"资源不存在","data":null,
- "requestId":"0e3b1c7a-...","timestamp":"2026-12-03T10:12:31+08:00"}
+PASS ① 三类角色登录成功（JWT）
+PASS ⑥ 组织创建项目草稿  — PRJ2026…
+PASS ⑦ 审核通过 → PUBLISHING + 上链任务号
+PASS ⑧ 链上确认后自动发布 → PUBLISHED
+PASS ⑨ 创建捐赠 → 202 + PENDING + 单号
+PASS ⑩ 幂等重放返回首次单号（202，不是 409）
+PASS ⑪ 轮询 → CONFIRMED + txHash + 区块号
+PASS ⑯ spent_amount 累加为 300，余额 200
+PASS ⑱ 冲销确认：原支出 REVERSED + spent 回补为 0
+通过 20 / 20，耗时 ~13s
 ```
 
-逐项确认：
+这一步覆盖了：JWT 鉴权与越权拦截、项目状态机（草稿→审核→PUBLISHING→PUBLISHED）、
+捐赠幂等与上链轮询、`raised_amount`/`spent_amount` 条件更新、双重余额校验、冲销回补。
 
-| 检查点 | 期望 |
-|---|---|
-| HTTP 状态 | 404（HTTP 码与业务码必须同时正确） |
-| `code` | `ERR-10003`（文档 7.3 的「资源不存在」） |
-| `X-Request-Id` 响应头 | 与 body 里的 `requestId` **完全一致** |
-| `timestamp` | ISO-8601 带 `+08:00`，精确到秒 |
-| 中文 | 不乱码 |
-
-自定义追踪号也会被原样透传：
+### D4. 手工验证统一响应体
 
 ```bash
-curl -s -H "X-Request-Id: trace-abc-0001" http://127.0.0.1:8080/api/nope
-# {"code":"ERR-10003",...,"requestId":"trace-abc-0001",...}
+curl -i http://127.0.0.1:8080/api/projects
 ```
 
-### D4. 打包成可执行 jar（可选）
+预期 200 + `{"code":"0",...}`。未携带 token 访问受保护接口：
+
+```bash
+curl -i http://127.0.0.1:8080/api/admin/projects
+# 401 + {"code":"ERR-20003","message":"未登录",...}
+```
+
+> 与公共层阶段不同：现在「未登录」在进入路由匹配前就被拦截，返回 401 而不是 404——
+> 这是文档 2.3「其余 → authenticated」的正确行为。
+
+### D5. 打包成可执行 jar（可选）
 
 ```bash
 mvn -DskipTests package
-java -jar target/charity-chain-backend-0.1.0-SNAPSHOT.jar
+APP_JWT_SECRET=xxx DB_PASSWORD=xxx java -jar target/charity-chain-backend-0.1.0-SNAPSHOT.jar
 ```
 
 ---
 
 ## 3. 一次性跑全套（懒人版）
 
-四个终端窗口，互不干扰：
+四个终端窗口，互不干扰（后端需先 `export APP_JWT_SECRET=$(openssl rand -base64 48)` 与 `DB_PASSWORD`）：
 
 | 终端 | 目录 | 命令 | 作用 |
 |---|---|---|---|
-| 1 | `contracts` | `npx hardhat node` | 本地链 |
-| 2 | `contracts` | `npx hardhat run scripts/deploy.js --network localhost` | 部署合约 |
-| 3 | `backend` | `mvn spring-boot:run` | 后端（8080） |
-| 4 | `frontend` | `npm run dev` | 前端（5173） |
+| 1 | `contracts` | `npx hardhat node` | 本地链（阶段二可跳过，上链走 Mock 网关） |
+| 2 | `backend` | `mvn spring-boot:run` | 后端（8080） |
+| 3 | `frontend` | `npm run dev` | 前端（5173，默认 Mock 模式） |
 
-数据库只需在开始前执行一次（路径 B）。
-
-然后浏览器打开 <http://127.0.0.1:5173>。**注意**：此时前端仍走 Mock，登录与数据都是前端内置的；后端与链只是在跑，尚未被前端调用。
+数据库只需在开始前执行一次（路径 B）。随后 `node backend/scripts/e2e.mjs` 可一键验证后端业务链。
 
 ---
 
@@ -517,8 +530,9 @@ java -jar target/charity-chain-backend-0.1.0-SNAPSHOT.jar
 | 9 | `cd contracts && npx hardhat test` | `26 passing` |
 | 10 | 部署后 `cat deployment.json` | `address` 非空、`chainId` 为 `31337` |
 | 11 | `eth_getCode` | 返回 `0x6080...` 而非 `0x` |
-| 12 | `cd backend && mvn test` | `Tests run: 58, Failures: 0` |
-| 13 | `curl -i localhost:8080/api/ping` | 404 + `ERR-10003` + 一致的 requestId |
+| 12 | `cd backend && mvn test` | `Tests run: 98, Failures: 0` |
+| 13 | `node backend/scripts/e2e.mjs`（服务已启动） | `通过 20 / 20` |
+| 14 | 未带 token `curl /api/admin/projects` | 401 + `ERR-20003` |
 
 ---
 

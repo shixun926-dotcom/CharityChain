@@ -20,6 +20,7 @@
 | v2.0   | 2026-12-02 | 补全：状态机、权限矩阵、完整 DDL、接口契约与错误码、上链任务（Outbox）机制、摘要规范化规范、合约完整实现、冲销更正流程、非功能设计、风险与待确认项；统一术语与编号                                                                                                                                                                          |
 | v2.0.1 | 2026-12-02 | **实施期修正**（落地数据库与合约时发现）：① 修正 4.4 冲销统计口径——原表述「减去冲销金额」与原记录置 `REVERSED` 双重扣减，改为「只累加 `type=EXPENSE AND status=CONFIRMED`」；② 补充 0.2 与 12.4 的 SQL 会话时区约定——`SYSTEM`(+08:00) 下 `UNIX_TIMESTAMP()` 与 UTC 存储值差 8 小时，会导致摘要重算不一致；③ 现状记录：合约已实现并通过 26 项测试，数据库已初始化并通过 49 项一致性校验 |
 | v2.1 | 2026-12-02 | **后端公共层落地**：① 5.5.3 补入四条已三方验证的摘要基准；② 8.2 补充 `common/constant`、`common/web`（`RequestContext` / `RequestIdFilter`）、`ValidationMessages.properties`，`util` 下补充 `BizNoType` / `BizNoSequenceProvider`，`config` 补充 `TimeConfig`；③ 8.6 将 Spring Boot 版本由 3.2.x 核实为 3.5.6（JDK 25 环境）；④ 现状记录：公共层已实现并通过 58 项测试，摘要与 Node 种子生成器交叉验证一致 |
+| v2.2 | 2026-12-02 | **业务主线落地（阶段二完成）**：① 新增 `sys_sequence` 表（6.3/6.4，10→11 张）——单号取号用「upsert + 读回 seq 列」，不能用 `LAST_INSERT_ID()` 读业务序号（首次插入不设置它，池化连接上会读到其他表残留自增值甚至 0，表现为间歇性「当日单号已用尽」）；② 实现 API-01~04/20~32/40/41/06/50~55 及 Outbox 调度（`ChainTaskScheduler` + Mock 网关，阶段三换 Web3j 仅需实现 `ChainGateway` 接口）；③ `DonorRefDeriver` 已实现（BC keccak-256，与 Node js-sha3 交叉验证一致）；④ 8.6 依赖核实：MyBatis-Plus 3.5.7（`mybatis-plus-spring-boot3-starter`）、jjwt 0.12.6、bcprov 1.78.1；⑤ 现状记录：`mvn test` 98 项全绿，`backend/scripts/e2e.mjs` 20 项端到端全通过，摘要校验 53 项（种子 49 + e2e 新增 4）全一致 |
 
 ### 阅读指引
 
@@ -1676,6 +1677,7 @@ erDiagram
 | `project_progress`       | 项目执行进度    | ~60        | 大纲有               |
 | `operation_log`          | 操作日志      | ~5000      | 大纲有               |
 | `file_attachment`        | 文件元数据     | ~200       | **新增**（封面/证明材料需要） |
+| `sys_sequence`           | 业务单号序列    | 按类型×日期     | **新增**（v2.2，单号跨重启唯一） |
 
 
 ### 6.4 建表语句（可直接执行）
@@ -2583,7 +2585,7 @@ backend/
     │   │   │   ├── BizNoSequenceProvider.java # 序号来源 SPI（内存/DB 可切换）
     │   │   │   ├── DigestService.java        # 摘要唯一实现，见 5.5
     │   │   │   ├── MoneyUtils.java           # 分/元转换与格式化
-    │   │   │   └── DonorRefDeriver.java      # 派生地址（待实现，需 keccak）
+    │   │   │   └── DonorRefDeriver.java      # 派生地址（已实现，BC keccak-256，与 js-sha3 交叉验证一致）
     │   │   ├── web/
     │   │   │   ├── RequestContext.java       # 当前请求 requestId
     │   │   │   └── RequestIdFilter.java      # X-Request-Id 生成/回写/MDC
@@ -2922,7 +2924,9 @@ public class ChainGateway {
 |---|---|---|
 | JDK | 17 | Spring Boot 3 最低要求 |
 | Spring Boot | **3.5.x（已核实 3.5.6）** | 原计划 3.2.x；3.2 已停止维护且对 JDK 25 支持不足，改用 3.5.6（仍以 Java 17 字节码编译，API 与分层约定不变）。`PathPatternParser` 默认开启，路径匹配写法与 2.x 不同 |
-| MyBatis-Plus | 3.5.5+ | **需核实**：需使用 `mybatis-plus-spring-boot3-starter`，普通 starter 在 Boot 3 下会因 `javax` 报错 |
+| MyBatis-Plus | **3.5.7（已核实）** | 使用 `mybatis-plus-spring-boot3-starter`，普通 starter 在 Boot 3 下会因 `javax` 报错；已随业务主线落地验证 |
+| jjwt | 0.12.6 | JWT 签发与解析（HS256），已随认证模块落地验证 |
+| BouncyCastle | bcprov-jdk18on 1.78.1 | keccak-256（派生地址与 recordKey）；阶段三 Web3j 底层同样基于 BC |
 | MySQL | 8.0.16+ | 需要 `CHECK` 约束支持 |
 | Web3j | 4.10.x | 见 5.1 |
 | Node.js | 18 LTS 或 20 LTS | Vite 5 要求 18+ |
@@ -3413,8 +3417,9 @@ mysql --version   # 需要 8.0.16+
 ```bash
 mysql -u root -p < db/schema.sql
 mysql -u root -p charity_chain -e "SHOW TABLES;"
-# 预期输出：10 张表（sys_role, sys_user, charity_project, donation_record, expense_record,
-#          chain_task, blockchain_transaction, project_progress, file_attachment, operation_log）
+# 预期输出：11 张表（sys_role, sys_user, charity_project, donation_record, expense_record,
+#          chain_task, blockchain_transaction, project_progress, file_attachment, operation_log,
+#          sys_sequence）
 ```
 
 #### 步骤 2：编译合约并启动本地链

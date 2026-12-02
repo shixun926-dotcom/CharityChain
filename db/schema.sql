@@ -40,6 +40,7 @@ DROP TABLE IF EXISTS donation_record;
 DROP TABLE IF EXISTS charity_project;
 DROP TABLE IF EXISTS sys_user;
 DROP TABLE IF EXISTS sys_role;
+DROP TABLE IF EXISTS sys_sequence;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ============================================================
@@ -345,3 +346,23 @@ CREATE TABLE operation_log (
     KEY idx_log_action_time (action, created_at),
     KEY idx_log_time (created_at)
 ) ENGINE = InnoDB COMMENT = '操作日志（只追加，不修改）';
+
+-- ============================================================
+-- 11. 单号序列（v2.2 新增）
+-- ============================================================
+-- 业务单号格式「前缀+日期段+6位序号」，序号必须跨重启唯一。
+-- 取号两步（同一事务同一连接内执行）：
+--   1) INSERT INTO sys_sequence(scope) VALUES(?) ON DUPLICATE KEY UPDATE seq=seq+1, id=LAST_INSERT_ID(id)
+--   2) SELECT seq FROM sys_sequence WHERE scope=?
+-- 说明：不能用「SELECT LAST_INSERT_ID()」读回序号——首次插入（INSERT VALUES）不会
+-- 设置 LAST_INSERT_ID 为业务序号，池化连接上会读到其他表的残留自增值甚至 0，
+-- 表现为间歇性的「当日单号已用尽」。因此用自增 id 作锁载体，实际序号读 seq 列；
+-- ON DUPLICATE KEY UPDATE 对同一行加排他锁，天然串行化并发取号。
+CREATE TABLE sys_sequence (
+    id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '锁载体（LAST_INSERT_ID 目标）',
+    scope      VARCHAR(40)   NOT NULL COMMENT '计数作用域：类型前缀+日期段，如 DNT20261202',
+    seq        BIGINT        NOT NULL DEFAULT 1 COMMENT '当前序号，首次插入即 1',
+    updated_at DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_seq_scope (scope)
+) ENGINE = InnoDB COMMENT = '业务单号序列（并发安全的原子取号）';
