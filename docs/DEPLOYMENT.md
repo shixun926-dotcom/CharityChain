@@ -85,6 +85,9 @@ cd CharityChain
 ```
 
 > 仓库为公开仓库，无需登录即可 clone。推送代码才需要凭据。
+>
+> 若 clone 中途报 `CONNECT tunnel failed, response 502` 或 `schannel: server closed abruptly`，
+> 这是本机代理或 TLS 握手抖动，**直接重试即可**，与仓库无关。见 [5.11](#511-git-clone-报-tls-或代理错误)。
 
 目录一览：
 
@@ -618,6 +621,31 @@ echo $JAVA_HOME     # 确认指向 JDK 17+
 ### 5.10 后端启动报 8080 已被占用
 
 上一轮的进程没退干净，或 IDEA 里还开着一个实例。见 [5.4](#54-端口被占用)。
+
+### 5.11 `git clone` 报 TLS 或代理错误
+
+典型报错：
+
+```
+fatal: unable to access '...': CONNECT tunnel failed, response 502
+fatal: unable to access '...': schannel: server closed abruptly (missing close_notify)
+```
+
+这两条都**与仓库本身无关**，是本机代理 / TLS 握手的瞬时故障。按顺序尝试：
+
+```bash
+# 1. 直接重试（多数情况下第二次就成功）
+git clone https://github.com/shixun926-dotcom/CharityChain.git
+
+# 2. 关闭代理后重试
+unset HTTPS_PROXY HTTP_PROXY
+
+# 3. 换用 OpenSSL 后端（Windows 的 schannel 对某些代理不友好）
+git -c http.sslBackend=openssl clone https://github.com/shixun926-dotcom/CharityChain.git
+
+# 4. 换 SSH（需已配置公钥）
+git clone git@github.com:shixun926-dotcom/CharityChain.git
+```
 
 ---
 
