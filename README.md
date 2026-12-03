@@ -59,17 +59,18 @@ CharityChain/
 │   └── tools/{gen-seed.js, verify-digest.js}
 ├── backend/                    # Spring Boot（业务主线已完成）
 │   ├── pom.xml
-│   ├── scripts/e2e.mjs         # 20 项端到端冒烟（连真实 MySQL）
+│   ├── scripts/e2e*.mjs        # e2e / e2e-sys-user / e2e-file 端到端冒烟（连真实 MySQL）
 │   ├── src/main/java/com/charitychain/
 │   │   ├── common/{api,constant,exception,util,config,web,mapper}
+│   │   ├── file/               # 文件上传与鉴权下载（API-74/75）
 │   │   ├── auth/               # JWT 认证（API-01~04）
 │   │   ├── user/               # 用户与我的捐赠
 │   │   ├── project/            # 项目模块（API-20~32）
 │   │   ├── donation/           # 捐赠模块（API-40/41/06）
 │   │   ├── expense/            # 支出与冲销（API-50~55）
-│   │   └── chain/              # Outbox 调度 + Mock 网关（阶段三换 Web3j）
+│   │   └── chain/              # Outbox 调度 + Mock 网关 + Web3j 真实网关/读链账本
 │   ├── src/main/resources/chain/{deployment.json, CharityChain.abi}
-│   └── src/test/java/...        # 98 项测试
+│   └── src/test/java/...        # 178 项测试
 ├── frontend/                   # Vue 3 SPA（骨架 + 首批页面已完成）
 │   ├── src/{api,components,layouts,router,stores,styles,utils,views}
 │   ├── scripts/smoke.mjs       # 真实浏览器端到端冒烟（17 项）
@@ -85,7 +86,9 @@ CharityChain/
 |---|---|---|
 | 一 | 设计文档、DDL、合约、工程骨架 + 前端基座 | **已完成** |
 | 二 | 业务主线（不含链）：持久层、认证、项目、捐赠、支出、上链调度 | **已完成（2026-12-02，20 项端到端验证通过）** |
-| 三 | 真实链接入（Web3j 网关）、链上链下验证 | 未开始（调度器与网关接口已就绪，替换 Mock 网关即可） |
+| 二·五 | 验证与统计（API-22/60~67/70~73）：链上链下核验、资金流向、平台/组织统计 | **已完成（2026-12-03，全量测试通过）** |
+| 三 | 真实链接入（Web3j 写入网关 + 读链账本） | **已完成（2026-12-03，`CHAIN_GATEWAY_MODE=web3j` 可切换，真实链冒烟通过）** |
+| 三·五 | 系统支撑：文件上传（API-74/75）、操作日志（API-76） | **文件模块已完成（2026-12-03，13 项端到端验证通过）；操作日志待开发** |
 | 四 | 联调、测试、答辩材料 | 未开始 |
 
 ### 已完成
@@ -102,15 +105,16 @@ CharityChain/
 | 捐赠模块 | API-40/41/06：幂等创建 / 轮询 / 我的捐赠，BIZ-06~10 全实现 | 幂等重放、金额上限、累计上限、raised_amount 条件更新实测 |
 | 支出模块 | API-50~55：申请 / 审核（双重余额校验）/ 冲销（BIZ-21~23） | spent_amount 累加与冲销回补实测 |
 | 上链调度 | Outbox：同事务建任务、2s 调度、乐观抢占、指数退避、SENDING 超时回收 | 状态机测试 + Mock 网关全链路实测（阶段三换 Web3j 网关零改动） |
+| 验证与统计 | API-62/63/64 四种验证结果 + 字段差异、API-60/61/65/66/67 链上台账与任务运维、API-22/70~73 资金流向与统计 | 随全量 **160 项单元测试全绿**（含篡改演示判定、东八区趋势分组、Mapper SQL 静态解析、JSON 契约） |
+| Web3j 网关 | `Web3jChainGateway`（写）+ `Web3jChainLedger`（读），ABI 显式编解码，幂等预检、回执轮询、错误分类，条件装配 | **160 项单元测试全绿 + 真实链写入/读回冒烟通过**（本地 Hardhat） |
+| 系统管理 | API-05/07~11：个人资料白名单、用户列表筛选、创建组织账号、启用/禁用、角色调整、密码重置 | **24 项单元测试 + 23 项真实 MySQL 端到端断言全绿**；防自我禁用/末位管理员降级/提权 |
+| 文件上传 | API-74/75：上传（扩展名白名单 + 魔数 + UUID 重命名 + SHA-256）、鉴权下载（证明材料仅本人与管理员） | **18 项单元测试 + 13 项端到端全通过**；越权 403、改扩展名攻击、超限 413、未登录 401 均实测 |
 
 ### 待开发
 
 | 优先级 | 模块 | 说明 |
 |---|---|---|
-| P0 | Web3j 网关 | 实现 `ChainGateway` 接口读 `deployment.json` + ABI 发真实交易（调度器/回写零改动） |
-| P0 | 验证与统计 | API-22/60~67、70~76：链上链下比对（复用 `DigestService.matches`）、资金聚合 |
-| P1 | 文件上传 | API-74/75：证明材料、封面（当前支出证明哈希由前端传入，已在文档 14.2 标注缺口） |
-| P1 | 系统管理 | API-05/07~11：资料修改、用户治理 |
+| P1 | 操作日志 | API-76：AOP 记录操作人/动作/资源/IP/耗时/结果（F-SY-03）；`operation_log` 表已建 |
 | P2 | 前端剩余页面 | 项目表单、组织支出管理、管理后台审核与任务列表、注册页 |
 | P2 | 前端接真后端 | `.env.development` 改 `VITE_USE_MOCK=false`（字段命名已与 Mock 对齐） |
 
@@ -152,6 +156,10 @@ npx hardhat run scripts/deploy.js --network localhost
 
 > ⚠️ `npx hardhat node` 是**内存态**，重启即丢全部链上数据（设计文档风险 R-01）。
 > 答辩前必须改用持久化节点：`anvil --datadir ./chaindata --port 8545`。
+>
+> 后端默认 `CHAIN_GATEWAY_MODE=mock`（无需节点）。要切换真实链：
+> `CHAIN_GATEWAY_MODE=web3j CHAIN_RPC_URL=http://127.0.0.1:8545 CHAIN_OPERATOR_PRIVATE_KEY=... mvn spring-boot:run`。
+> 合约地址留空时自动读 `deployment.json`；启动时校验地址上有代码。
 
 ### 3. 前端
 
@@ -183,14 +191,15 @@ export APP_JWT_SECRET=$(openssl rand -base64 48)
 export DB_PASSWORD='你的MySQL密码'
 
 cd backend
-mvn test             # 98 项测试，全绿
+mvn test             # 178 项通过，1 项真实链冒烟默认跳过
 mvn spring-boot:run  # http://localhost:8080
 ```
 
 **端到端冒烟**（服务启动后执行，需要 MySQL 与演示数据就绪）：
 
 ```bash
-node backend/scripts/e2e.mjs   # 20 项断言：登录→建项目→审核→捐赠→支出→冲销全链路
+node backend/scripts/e2e.mjs          # 20 项断言：登录→建项目→审核→捐赠→支出→冲销全链路
+node backend/scripts/e2e-file.mjs     # 13 项断言：上传/下载/越权/改扩展名/超限/未登录
 ```
 
 > 注意：阶段二的上链走 **Mock 网关**（模拟出块，2 秒内确认），Outbox 调度、状态机、
@@ -207,6 +216,8 @@ node backend/scripts/e2e.mjs   # 20 项断言：登录→建项目→审核→�
 |---|---|
 | `DB_USERNAME` / `DB_PASSWORD` | 数据库账号 |
 | `APP_JWT_SECRET` | JWT 签名密钥，≥ 32 字符，用 `openssl rand -base64 48` 生成 |
+| `APP_STORAGE_ROOT` | 文件存储根目录，默认 `./uploads`（**非 Web 静态目录**，生产指向独立挂载盘） |
+| `APP_UPLOAD_MAX_BYTES` | 单文件字节上限，默认 5242880（5MB） |
 | `CHAIN_CONTRACT_ADDRESS` | 部署输出，或由 `deployment.json` 读取 |
 | `CHAIN_OPERATOR_PRIVATE_KEY` | 运营方私钥，仅本地开发 |
 
@@ -230,6 +241,9 @@ cd frontend && npm run smoke     # 需先 npm run dev
 # 后端测试与启动
 cd backend && mvn test
 cd backend && mvn spring-boot:run
+
+# 真实链冒烟（先启动节点并 deploy.js；默认跳过，需显式开启）
+cd backend && RUN_LIVE_CHAIN_TEST=true mvn -Dtest=Web3jLiveSmokeTest test
 ```
 
 ## 说明

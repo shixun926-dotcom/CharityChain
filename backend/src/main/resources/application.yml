@@ -14,6 +14,12 @@ spring:
   mvc:
     problemdetails:
       enabled: false              # 统一走 ApiResponse，不使用 RFC 7807
+  servlet:
+    multipart:
+      # 与 ck_file_size / app.file.max-bytes 保持一致；超限由 GlobalExceptionHandler
+      # 映射为 ERR-50002（413），而不是兜底 500
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:charity_chain}?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false
     username: ${DB_USERNAME:root}
@@ -39,6 +45,13 @@ app:
     secret: ${APP_JWT_SECRET:}
     expire-minutes: ${APP_JWT_EXPIRE_MINUTES:120}
 
+  file:
+    # 文件存储根目录：默认 ./uploads（非 Web 静态目录，禁止直接 URL 访问）
+    # 生产用 APP_FILE_STORAGE_DIR 指向独立挂载盘，避免重新部署丢文件
+    storage-dir: ${APP_STORAGE_ROOT:./uploads}
+    # 单文件字节上限，与 multipart.max-file-size、ck_file_size 一致
+    max-bytes: ${APP_UPLOAD_MAX_BYTES:5242880}
+
   chain:
     # 上链调度器总开关（文档 4.5）。关闭时任务停留在 PENDING，业务不阻塞
     scheduler-enabled: ${CHAIN_SCHEDULER_ENABLED:true}
@@ -47,6 +60,15 @@ app:
     max-retry: ${CHAIN_TASK_MAX_RETRY:5}
     sending-timeout-seconds: 300   # SENDING 超时回收，防进程崩溃后任务卡死
     dispatch-batch-size: 50
+    # 以下为 web3j 模式专用；mock 模式下即使为空也不生效
+    rpc-url: ${CHAIN_RPC_URL:http://127.0.0.1:8545}
+    chain-id: ${CHAIN_ID:31337}
+    # 留空时自动读取 classpath:chain/deployment.json（deploy.js 输出）
+    contract-address: ${CHAIN_CONTRACT_ADDRESS:}
+    operator-private-key: ${CHAIN_OPERATOR_PRIVATE_KEY:}
+    gas-price: ${CHAIN_GAS_PRICE:2000000000}
+    gas-limit: ${CHAIN_GAS_LIMIT:3000000}
+    receipt-timeout-seconds: ${CHAIN_RECEIPT_TIMEOUT_SECONDS:30}
 
 mybatis-plus:
   configuration:

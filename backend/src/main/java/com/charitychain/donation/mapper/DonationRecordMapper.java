@@ -35,6 +35,10 @@ public interface DonationRecordMapper extends BaseMapper<DonationRecord> {
             """)
     long countConfirmedByProject(@Param("projectId") Long projectId);
 
+    /** 项目下全部捐赠（API-63 批量验证用，含各种状态）。 */
+    @Select("SELECT * FROM donation_record WHERE project_id = #{projectId} ORDER BY id ASC")
+    java.util.List<DonationRecord> selectByProjectId(@Param("projectId") Long projectId);
+
     /** 链上确认：仅 PENDING 可转 CONFIRMED（防重复回写）。 */
     @Update("""
             UPDATE donation_record SET status = 'CONFIRMED', chain_record_key = #{recordKey},

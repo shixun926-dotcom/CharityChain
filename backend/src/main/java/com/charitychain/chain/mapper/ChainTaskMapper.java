@@ -57,10 +57,48 @@ public interface ChainTaskMapper extends BaseMapper<ChainTask> {
             """)
     int recycleStaleSending(@Param("timeoutSeconds") int timeoutSeconds);
 
-    /** 管理员手动重推：DEAD → PENDING（API-66，本阶段仅提供能力）。 */
+    /** 管理员手动重推：DEAD → PENDING（API-66）。 */
     @Update("""
             UPDATE chain_task SET status = 'PENDING', next_retry_at = NOW(3), retry_count = 0
              WHERE id = #{id} AND status = 'DEAD'
             """)
     int requeue(@Param("id") Long id);
+
+    /** 按任务号查询（API-66 人工重推）。 */
+    @Select("SELECT * FROM chain_task WHERE task_no = #{taskNo}")
+    ChainTask selectByTaskNo(@Param("taskNo") String taskNo);
+
+    /** 验证侧：按业务类型 + 单号取成功任务，其 payload 即链上存证快照。 */
+    @Select("""
+            SELECT * FROM chain_task
+             WHERE biz_type = #{bizType} AND biz_no = #{bizNo} AND status = 'SUCCESS'
+             ORDER BY id DESC LIMIT 1
+            """)
+    ChainTask selectSuccessByBiz(@Param("bizType") String bizType, @Param("bizNo") String bizNo);
+
+    /** 各状态任务数（API-67 链上健康度）。 */
+    @Select("SELECT status, COUNT(*) AS cnt FROM chain_task GROUP BY status")
+    java.util.List<StatusCount> countGroupByStatus();
+
+    /** 状态计数投影（MyBatis 按列名映射）。 */
+    class StatusCount {
+        private String status;
+        private long cnt;
+
+        public String getStatus() {
+            return status;
+        }
+
+        public void setStatus(String status) {
+            this.status = status;
+        }
+
+        public long getCnt() {
+            return cnt;
+        }
+
+        public void setCnt(long cnt) {
+            this.cnt = cnt;
+        }
+    }
 }

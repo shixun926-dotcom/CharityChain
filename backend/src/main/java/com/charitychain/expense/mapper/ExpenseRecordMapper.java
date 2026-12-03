@@ -20,6 +20,25 @@ public interface ExpenseRecordMapper extends BaseMapper<ExpenseRecord> {
             """)
     long sumInFlight(@Param("projectId") Long projectId);
 
+    /** 项目下全部支出/冲销（API-63 批量验证用，含各种状态）。 */
+    @Select("SELECT * FROM expense_record WHERE project_id = #{projectId} ORDER BY id ASC")
+    java.util.List<ExpenseRecord> selectByProjectId(@Param("projectId") Long projectId);
+
+    /** API-22 资金流向：已确认支出笔数（冲销记录不算新增支出）。 */
+    @Select("""
+            SELECT COUNT(*) FROM expense_record
+             WHERE project_id = #{projectId} AND record_type = 'EXPENSE' AND status = 'CONFIRMED'
+            """)
+    long countConfirmedExpense(@Param("projectId") Long projectId);
+
+    /** API-22 资金流向：在途金额（待审核/已通过待上链/上链失败）。 */
+    @Select("""
+            SELECT COALESCE(SUM(amount), 0) FROM expense_record
+             WHERE project_id = #{projectId} AND record_type = 'EXPENSE'
+               AND status IN ('PENDING_REVIEW','APPROVED','FAILED')
+            """)
+    long sumInFlightAll(@Param("projectId") Long projectId);
+
     /** 链上确认：仅 APPROVED 可转 CONFIRMED。 */
     @Update("""
             UPDATE expense_record SET status = 'CONFIRMED', chain_record_key = #{recordKey},

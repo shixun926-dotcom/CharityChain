@@ -71,11 +71,18 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- keccak-256：派生地址与 recordKey 的唯一依赖（阶段三引入 Web3j 后同样基于 BC） -->
+        <!-- keccak-256：派生地址与 recordKey 的唯一依赖（Web3j 底层同样基于 BC） -->
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcprov-jdk18on</artifactId>
             <version>1.78.1</version>
+        </dependency>
+
+        <!-- Web3j：真实链写入/读取（文档 5.1 指定 4.10.x，仅 gateway-mode=web3j 时启用） -->
+        <dependency>
+            <groupId>org.web3j</groupId>
+            <artifactId>core</artifactId>
+            <version>4.10.3</version>
         </dependency>
 
         <dependency>

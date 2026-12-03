@@ -21,6 +21,7 @@
 | v2.0.1 | 2026-12-02 | **实施期修正**（落地数据库与合约时发现）：① 修正 4.4 冲销统计口径——原表述「减去冲销金额」与原记录置 `REVERSED` 双重扣减，改为「只累加 `type=EXPENSE AND status=CONFIRMED`」；② 补充 0.2 与 12.4 的 SQL 会话时区约定——`SYSTEM`(+08:00) 下 `UNIX_TIMESTAMP()` 与 UTC 存储值差 8 小时，会导致摘要重算不一致；③ 现状记录：合约已实现并通过 26 项测试，数据库已初始化并通过 49 项一致性校验 |
 | v2.1 | 2026-12-02 | **后端公共层落地**：① 5.5.3 补入四条已三方验证的摘要基准；② 8.2 补充 `common/constant`、`common/web`（`RequestContext` / `RequestIdFilter`）、`ValidationMessages.properties`，`util` 下补充 `BizNoType` / `BizNoSequenceProvider`，`config` 补充 `TimeConfig`；③ 8.6 将 Spring Boot 版本由 3.2.x 核实为 3.5.6（JDK 25 环境）；④ 现状记录：公共层已实现并通过 58 项测试，摘要与 Node 种子生成器交叉验证一致 |
 | v2.2 | 2026-12-02 | **业务主线落地（阶段二完成）**：① 新增 `sys_sequence` 表（6.3/6.4，10→11 张）——单号取号用「upsert + 读回 seq 列」，不能用 `LAST_INSERT_ID()` 读业务序号（首次插入不设置它，池化连接上会读到其他表残留自增值甚至 0，表现为间歇性「当日单号已用尽」）；② 实现 API-01~04/20~32/40/41/06/50~55 及 Outbox 调度（`ChainTaskScheduler` + Mock 网关，阶段三换 Web3j 仅需实现 `ChainGateway` 接口）；③ `DonorRefDeriver` 已实现（BC keccak-256，与 Node js-sha3 交叉验证一致）；④ 8.6 依赖核实：MyBatis-Plus 3.5.7（`mybatis-plus-spring-boot3-starter`）、jjwt 0.12.6、bcprov 1.78.1；⑤ 现状记录：`mvn test` 98 项全绿，`backend/scripts/e2e.mjs` 20 项端到端全通过，摘要校验 53 项（种子 49 + e2e 新增 4）全一致 |
+| v2.3 | 2026-12-03 | **验证统计、真实链接入与系统支撑落地**：① 阶段二·五实现链上链下验证（API-62/63/64）、链上台账与任务运维（API-60/61/65/66/67）、资金流向与统计（API-22/70~73）；② 阶段三实现 `Web3jChainGateway`（写）与 `Web3jChainLedger`（读），`CHAIN_GATEWAY_MODE=web3j` 切换，真实链冒烟通过；③ 系统管理 API-05/07~11（账号治理）；④ **P1 文件上传 API-74/75** 落地：`file/{entity,mapper,dto,properties,service,controller}`，严格执行 3.7 的六条安全要求（扩展名白名单 + 魔数校验 + UUID 重命名 + 非 Web 目录 + 归属校验 + 路径穿越防护），MIME 按白名单映射而非信任客户端 Content-Type；⑤ 复用 `.env.example` 已预留的 `APP_STORAGE_ROOT`/`APP_UPLOAD_MAX_BYTES` 变量，并在 `application.yml` 补 multipart 5MB 限制；⑥ 现状记录：`mvn test` **178 项全绿**（新增 18 项文件模块测试），`backend/scripts/e2e-file.mjs` **13 项端到端全通过**（含越权 403、改扩展名攻击、超限 413、未登录 401） |
 
 ### 阅读指引
 
@@ -3607,6 +3608,8 @@ curl http://localhost:8080/api/sys/chain/health
 | 5 | 链上存储明文金额与项目单号 | 隐私 | 「金额与单号是业务必需且已脱敏（用户身份用派生地址）；链上公开是存证系统的特性」 |
 | 6 | 无自动化 E2E 测试 | 质量 | 「人力限制，采用手工用例表 + 关键路径单测」 |
 | 7 | 种子账号初始密码统一 | 安全 | 「仅演示环境，文档已标注首次登录应改密」 |
+| 8 | 图片未做重新编码（F-SY-01 第 6 条列为可选项） | 安全 | 「白名单不含 SVG/HTML，魔数校验 + 白名单 MIME + `nosniff` 已覆盖改扩展名与脚本伪装；若后续放开 SVG 必须补重编码」 |
+| 9 | 单文件上限 5MB，无分片续传 | 功能 | 「课程场景证明材料足够；大文件需换对象存储 + 分片上传」 |
 
 ### 14.3 风险登记
 

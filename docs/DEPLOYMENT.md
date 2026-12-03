@@ -17,7 +17,7 @@
 | **A 前端** | Node.js | 完整界面：首页、项目列表/详情、捐赠、链上核验、登录、两个后台 | 约 5 分钟 |
 | **B 数据库** | MySQL 8 | 11 张表 + 7 账号 / 5 项目 / 42 笔捐赠 / 6 笔支出，并通过 49 项一致性校验 | 约 3 分钟 |
 | **C 区块链** | Node.js | 合约编译、26 项单元测试、部署到本地链并拿到合约地址 | 约 8 分钟（首次需下载编译器） |
-| **D 后端** | JDK 17+、Maven、MySQL | 98 项测试；启动后跑 **20 项端到端业务链**（登录→建项目→审核→捐赠→支出→冲销） | 约 10 分钟 |
+| **D 后端** | JDK 17+、Maven、MySQL | 178 项测试；启动后跑 **20 项业务链** + **13 项文件模块端到端**（上传/下载/越权/攻击拦截） | 约 10 分钟 |
 
 > **重要**：后端阶段二已实现业务主线（认证 / 项目 / 捐赠 / 支出 / 上链调度），但要注意两点：
 > - 上链走 **Mock 网关**（本地模拟出块，2 秒内确认）；Outbox 调度、状态机、业务回写是真实逻辑，
@@ -423,6 +423,8 @@ curl -s -X POST http://127.0.0.1:8545 \
 # Windows PowerShell：$env:APP_JWT_SECRET="..."
 export APP_JWT_SECRET=$(openssl rand -base64 48)
 export DB_PASSWORD='你的MySQL密码'
+# 可选：文件存储根目录（默认 ./uploads，非 Web 静态目录）
+export APP_STORAGE_ROOT=./uploads
 
 cd backend
 mvn test
@@ -431,9 +433,12 @@ mvn test
 预期结尾：
 
 ```
-[INFO] Tests run: 98, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 178, Failures: 0, Errors: 0, Skipped: 1
 [INFO] BUILD SUCCESS
 ```
+
+> `Skipped: 1` 是真实链冒烟（`Web3jLiveSmokeTest`），默认跳过；
+> 需要时用 `RUN_LIVE_CHAIN_TEST=true mvn -Dtest=Web3jLiveSmokeTest test` 显式开启（须先跑完路径 C）。
 
 ### D2. 启动
 
@@ -473,6 +478,34 @@ PASS ⑱ 冲销确认：原支出 REVERSED + spent 回补为 0
 
 这一步覆盖了：JWT 鉴权与越权拦截、项目状态机（草稿→审核→PUBLISHING→PUBLISHED）、
 捐赠幂等与上链轮询、`raised_amount`/`spent_amount` 条件更新、双重余额校验、冲销回补。
+
+### D3-2. 文件模块冒烟（13 项断言）
+
+```bash
+node backend/scripts/e2e-file.mjs
+```
+
+预期：
+
+```
+PASS  API-74 上传成功 | 0
+PASS  响应不含内部路径 storedPath
+PASS  SHA-256 为 64 位小写 hex
+PASS  MIME 按白名单而非客户端 Content-Type | application/pdf
+PASS  API-75 本人下载字节一致
+PASS  下载响应头 nosniff / no-store
+PASS  管理员可下载证明材料
+PASS  他人下载证明材料被拒 403 | 403 ERR-50004
+PASS  魔数不符被拒 400 | 400 ERR-50003
+PASS  非白名单扩展名被拒 400 | 400 ERR-50001
+PASS  超过 5MB 被拒 413 | 413 ERR-50002
+PASS  未登录下载被拒 401
+结果：13 PASS / 0 FAIL
+```
+
+> 脚本使用演示账号 `org_xinghuo`（组织）与 `user_xiaoming`（普通用户），
+> 需要先执行路径 B 的种子数据。产生的临时文件落在 `backend/uploads`，
+> 数据库记录可用 `DELETE FROM file_attachment;` 清理。
 
 ### D4. 手工验证统一响应体
 
@@ -525,14 +558,16 @@ APP_JWT_SECRET=xxx DB_PASSWORD=xxx java -jar target/charity-chain-backend-0.1.0-
 | 4 | 用 `donor@demo.com` 登录 | 跳转 `/my/donations` |
 | 5 | 捐赠 ¥500 | 出现 `DNT` 单号，3 秒后转「已上链」 |
 | 6 | `mysql ... < db/schema.sql` | 无报错 |
-| 7 | `SHOW TABLES;` | 10 张表 |
+| 7 | `SHOW TABLES;` | 11 张表（含 `sys_sequence`） |
 | 8 | `node db/tools/verify-digest.js` | `校验通过：共 49 项，全部一致。` |
 | 9 | `cd contracts && npx hardhat test` | `26 passing` |
 | 10 | 部署后 `cat deployment.json` | `address` 非空、`chainId` 为 `31337` |
 | 11 | `eth_getCode` | 返回 `0x6080...` 而非 `0x` |
-| 12 | `cd backend && mvn test` | `Tests run: 98, Failures: 0` |
+| 12 | `cd backend && mvn test` | `Tests run: 178, Failures: 0` |
 | 13 | `node backend/scripts/e2e.mjs`（服务已启动） | `通过 20 / 20` |
 | 14 | 未带 token `curl /api/admin/projects` | 401 + `ERR-20003` |
+| 15 | `node backend/scripts/e2e-file.mjs`（服务已启动） | `13 PASS / 0 FAIL` |
+| 16 | 上传后 `ls $APP_STORAGE_ROOT` | 文件在业务子目录，不在 Web 静态目录 |
 
 ---
 

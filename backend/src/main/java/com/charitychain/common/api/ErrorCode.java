@@ -42,6 +42,10 @@ public enum ErrorCode {
     ACCOUNT_DISABLED("ERR-20004", HttpStatus.FORBIDDEN, "账号已被禁用"),
     ACCOUNT_LOCKED("ERR-20005", HttpStatus.LOCKED, "账号已锁定，请 15 分钟后重试"),
     USERNAME_EXISTS("ERR-20006", HttpStatus.CONFLICT, "用户名已存在"),
+    USER_NOT_FOUND("ERR-20007", HttpStatus.NOT_FOUND, "用户不存在"),
+    SELF_OPERATION_DENIED("ERR-20008", HttpStatus.FORBIDDEN, "不允许对自身执行此操作"),
+    LAST_ADMIN_DENIED("ERR-20009", HttpStatus.CONFLICT, "不能禁用或降级最后一名系统管理员"),
+    ROLE_INVALID("ERR-20010", HttpStatus.BAD_REQUEST, "角色不合法"),
     ACCESS_DENIED("ERR-20100", HttpStatus.FORBIDDEN, "权限不足"),
 
     // ---------- 3xxxx 项目 ----------

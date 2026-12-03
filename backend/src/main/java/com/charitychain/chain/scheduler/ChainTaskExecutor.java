@@ -201,9 +201,10 @@ public class ChainTaskExecutor {
         tx.setBizId(task.getBizId());
         tx.setBizNo(task.getBizNo());
         tx.setRecordKey(task.getRecordKey());
-        tx.setContractAddress(MOCK_CONTRACT);
+        // Web3j 网关回传真实地址；Mock 网关留空时沿用占位符（既有行为不变）
+        tx.setContractAddress(result.contractAddress() == null ? MOCK_CONTRACT : result.contractAddress());
         tx.setMethod(extractMethod(task.getPayload()));
-        tx.setFromAddress(MOCK_OPERATOR);
+        tx.setFromAddress(result.fromAddress() == null ? MOCK_OPERATOR : result.fromAddress());
         tx.setStatus("SUCCESS");
         tx.setBlockNumber(result.blockNumber());
         tx.setConfirmedAt(now);
