@@ -60,9 +60,14 @@ public class Web3jConfig {
         return credentials;
     }
 
+    /**
+     * 注意 bean 名不能叫 {@code transactionManager}：那是 Spring Boot JDBC 自动配置
+     * 为数据源事务管理器占用的名字，重名会在 Bean 覆盖被禁用时直接导致启动失败。
+     * 这里按 org.web3j.tx.TransactionManager 类型注入，名字改掉不影响调用方。
+     */
     @Bean
-    public TransactionManager transactionManager(Web3j web3j, Credentials credentials,
-                                                 ResolvedChainConfig config) {
+    public TransactionManager chainTransactionManager(Web3j web3j, Credentials credentials,
+                                                      ResolvedChainConfig config) {
         return new RawTransactionManager(web3j, credentials, config.chainId());
     }
 
