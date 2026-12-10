@@ -1,5 +1,6 @@
 package com.charitychain.user.controller;
 
+import com.charitychain.audit.annotation.AuditLog;
 import com.charitychain.auth.LoginUser;
 import com.charitychain.common.api.ApiResponse;
 import com.charitychain.common.api.PageResult;
@@ -45,12 +46,14 @@ public class SysUserController {
     }
 
     /** API-08 创建组织账号（角色固定 ORG，禁止提权）。 */
+    @AuditLog(action = "USER_CREATE", resourceType = "USER")
     @PostMapping
     public ApiResponse<SysUserVO> createOrg(@Valid @RequestBody SysUserCreateReq req) {
         return ApiResponse.ok(sysUserService.createOrg(req));
     }
 
     /** API-09 启用/禁用账号。 */
+    @AuditLog(action = "USER_STATUS_CHANGE", resourceType = "USER")
     @PatchMapping("/{id}/status")
     public ApiResponse<SysUserVO> changeStatus(@AuthenticationPrincipal LoginUser principal,
                                                @PathVariable Long id,
@@ -59,6 +62,7 @@ public class SysUserController {
     }
 
     /** API-10 调整角色。 */
+    @AuditLog(action = "USER_ROLE_CHANGE", resourceType = "USER")
     @PatchMapping("/{id}/role")
     public ApiResponse<SysUserVO> changeRole(@AuthenticationPrincipal LoginUser principal,
                                              @PathVariable Long id,
@@ -67,6 +71,7 @@ public class SysUserController {
     }
 
     /** API-11 重置密码（同时解锁账号）。 */
+    @AuditLog(action = "USER_PASSWORD_RESET", resourceType = "USER")
     @PostMapping("/{id}/reset-password")
     public ApiResponse<Void> resetPassword(@AuthenticationPrincipal LoginUser principal,
                                            @PathVariable Long id,

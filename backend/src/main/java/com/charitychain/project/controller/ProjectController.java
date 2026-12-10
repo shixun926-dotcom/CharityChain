@@ -52,12 +52,13 @@ public class ProjectController {
                 principal == null ? null : principal.userId(), admin));
     }
 
-    /** API-23 资金流水分页。 */
+    /** API-23 资金流水分页（direction 可选：IN 收入 / OUT 支出，不传为全部）。 */
     @GetMapping("/{projectNo}/records")
     public ApiResponse<PageResult<FundFlowVO>> records(@PathVariable String projectNo,
                                                        @RequestParam(defaultValue = "1") Integer page,
-                                                       @RequestParam(defaultValue = "10") Integer size) {
-        return ApiResponse.ok(projectService.pageRecords(projectNo, page, size));
+                                                       @RequestParam(defaultValue = "10") Integer size,
+                                                       @RequestParam(required = false) String direction) {
+        return ApiResponse.ok(projectService.pageRecords(projectNo, page, size, direction));
     }
 
     /** API-24 执行进度列表。 */

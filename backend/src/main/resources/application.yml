@@ -70,6 +70,48 @@ app:
     gas-limit: ${CHAIN_GAS_LIMIT:3000000}
     receipt-timeout-seconds: ${CHAIN_RECEIPT_TIMEOUT_SECONDS:30}
 
+  # 限流（文档 3.1：注册同 IP 每小时 ≤ 20 次）
+  rate-limit:
+    enabled: ${APP_RATE_LIMIT_ENABLED:true}
+    register-per-hour: ${APP_RATE_LIMIT_REGISTER_PER_HOUR:20}
+    window-minutes: ${APP_RATE_LIMIT_WINDOW_MINUTES:60}
+    # 仅当部署在可信反向代理之后才设为 true，否则 X-Forwarded-For 可被伪造
+    trust-forwarded-for: ${APP_RATE_LIMIT_TRUST_XFF:false}
+
+  # 数据维护任务（文档 10.6 + F-SY-04）
+  maintenance:
+    enabled: ${APP_MAINTENANCE_ENABLED:true}
+    batch-size: 200
+    digest-sample-size: 20        # 每条抽样会读一次链，web3j 模式别调太大
+    dead-task-retention-days: 30
+    aggregate-mismatch-limit: 50
+    close-expired-cron: "0 5 * * * *"      # 每小时第 5 分：项目到期关闭
+    reconcile-cron: "0 20 * * * *"         # 每小时第 20 分：状态对账
+    aggregate-cron: "0 10 3 * * *"         # 每天 03:10：汇总校验（只告警）
+    patrol-cron: "0 30 3 * * *"            # 每天 03:30：摘要巡检
+    purge-cron: "0 0 4 * * *"              # 每天 04:00：死任务清理
+
+# 健康检查与接口文档（文档 F-SY-05 / Q-10）
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      # 匿名只看到总体状态，明细需带管理员 token：健康明细含磁盘路径与库名，不应公开
+      show-details: when-authorized
+      roles: PLATFORM_ADMIN
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true

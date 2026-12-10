@@ -1,5 +1,6 @@
 package com.charitychain.file.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.charitychain.common.api.ErrorCode;
 import com.charitychain.common.constant.UserRole;
 import com.charitychain.common.exception.BizException;
@@ -22,7 +23,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -206,6 +210,60 @@ public class FileStorageService {
         }
         record.setBizId(bizId);
         mapper.updateById(record);
+    }
+
+    /**
+     * 取一个「尚未绑定业务」的附件，供业务创建前校验（如支出凭证）。
+     *
+     * <p>为什么需要这个只读方法：{@link #bind} 会把 {@code bizId} 直接覆盖写入，
+     * 若业务层不在绑定前校验归属，一个已挂在别人支出上的文件可以被再次绑定，
+     * 造成「两笔支出共用一张凭证」。这里把四条校验前置：
+     * 文件存在、上传者是本人、业务类型匹配、尚未绑定。</p>
+     *
+     * @param fileId     文件主键
+     * @param uploaderId 当前操作人（必须是上传者本人）
+     * @param bizTypeRaw 业务类型（白名单内）
+     */
+    public FileAttachment requireUnbound(Long fileId, Long uploaderId, String bizTypeRaw) {
+        String bizType = requireBizType(bizTypeRaw);
+        if (fileId == null || fileId <= 0) {
+            throw BizException.param("proofFileId", "凭证文件无效");
+        }
+        FileAttachment record = mapper.selectById(fileId);
+        if (record == null) {
+            throw new BizException(ErrorCode.RESOURCE_NOT_FOUND, "凭证文件不存在，请重新上传");
+        }
+        if (!Objects.equals(uploaderId, record.getUploadedBy())) {
+            // 不能把别人上传的文件挂到自己的业务上
+            throw new BizException(ErrorCode.FILE_FORBIDDEN, "只能使用本人上传的凭证文件");
+        }
+        if (!bizType.equals(record.getBizType())) {
+            throw new BizException(ErrorCode.FILE_CONTENT_MISMATCH, "文件业务类型不匹配");
+        }
+        if (record.getBizId() != null) {
+            throw BizException.param("proofFileId", "该文件已绑定其他记录，请重新上传");
+        }
+        return record;
+    }
+
+    /**
+     * 批量取已绑定到业务记录的文件（返回 bizId → 附件）。
+     *
+     * <p>用于列表页装配凭证信息，避免逐行查库（N+1）。</p>
+     */
+    public Map<Long, FileAttachment> findBound(String bizTypeRaw, Collection<Long> bizIds) {
+        if (bizIds == null || bizIds.isEmpty()) {
+            return Map.of();
+        }
+        String bizType = requireBizType(bizTypeRaw);
+        List<FileAttachment> files = mapper.selectList(new LambdaQueryWrapper<FileAttachment>()
+                .eq(FileAttachment::getBizType, bizType)
+                .in(FileAttachment::getBizId, bizIds));
+        Map<Long, FileAttachment> result = new HashMap<>();
+        for (FileAttachment file : files) {
+            result.putIfAbsent(file.getBizId(), file);
+        }
+        return result;
     }
 
     // ------------------------------------------------------------------

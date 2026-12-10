@@ -27,6 +27,14 @@ JDBC 已固定 `connectionTimeZone=UTC`——库里所有 DATETIME 存 UTC，这
 
 ```
 com.charitychain
+├── audit/                  # F-SY-03 / API-76：操作日志（阶段三·五）
+│   ├── annotation/         # @AuditLog：显式标注需记录的写操作
+│   ├── aspect/             # AuditLogAspect：环绕通知，脱敏/耗时/异常码/失败降级
+│   ├── entity/             # OperationLog（operation_log 表，只追加）
+│   ├── mapper/             # OperationLogMapper（只有 insert/select）
+│   ├── dto/                # OperationLogQuery / OperationLogVO
+│   ├── service/            # OperationLogService（append 用 REQUIRES_NEW）
+│   └── controller/         # SysLogController（API-76，SYS_ADMIN）
 ├── common/                 # 公共层（上一阶段交付，未改动职责）
 │   ├── api/                # ApiResponse / PageResult / ErrorCode(45 项)
 │   ├── exception/          # BizException / GlobalExceptionHandler
@@ -105,6 +113,29 @@ com.charitychain
 > 📌 **两个最小假设**：① 上传接口按文档只要求「登录」，组织/管理员/普通用户均可上传；
 > ② 文档把「图片重新编码」列为**可选**，本实现未做——白名单不含 SVG/HTML，
 > 配合魔数 + 白名单 MIME + nosniff 已覆盖主要风险；若后续放开 SVG 必须补上。
+
+## 操作日志（API-76，阶段三·五）
+
+按文档 10.3，**只记录写操作、查询一律不记**。用 `@AuditLog(action=..., resourceType=...)`
+显式标注在 20 个写接口上（登录/注册/改密、项目 CRUD+提交+审核+进度、捐赠、支出申请/审核/冲销、
+用户创建/禁用/改角色/重置密码、上链任务重推、文件上传）。新增写接口时**必须显式加注解**，
+不能指望"拦截所有非 GET"——那会把查询型 POST 也记进去。
+
+| 能力 | 实现 |
+|---|---|
+| 记录内容 | 操作人（冗余 username/role_code）、action、资源类型/id、HTTP 方法/路径、requestId、IP、UA、耗时、成功标志、异常码、脱敏参数摘要 |
+| 脱敏 | password/token/secret/privateKey/phone/idCard 等子串匹配 → `***`；复杂对象只取简单字段；文件/Request 跳过；摘要 ≤ 2000 字符 |
+| 追踪 | `requestId` 取自 `RequestContext`，与 `X-Request-Id` 响应头完全一致（端到端已验证） |
+| 失败也记 | 业务异常原样重抛，但 `success=0` 与 `errorCode` 落库——攻击/误操作不会因为事务回滚而消失 |
+| 故障降级 | 日志写失败只记 ERROR 告警，**绝不影响业务结果**（审计不能成为业务单点） |
+| 只追加 | Service/Mapper 不暴露 update/delete；Controller 只有 GET 查询 |
+
+> **IP 取自 `X-Forwarded-For` 首段**（其次 X-Real-IP、remoteAddr）。XFF 客户端可伪造，
+> 这里如实记录——伪造本身也是审计线索。生产部署在可信反代后应配置只接受来自代理的 XFF。
+
+**查询**：`GET /api/sys/logs?page=1&size=10&action=&userId=&username=&success=&startAt=&endAt`，
+仅 SYS_ADMIN（SecurityConfig 限定），固定按 id 倒序，不接受用户传入排序字段。
+时间入参带时区，Service 内转 UTC 后比较，不依赖 MySQL 时区表。
 
 ## 真实链模式（阶段三）
 
@@ -213,20 +244,22 @@ mvn spring-boot:run
 ## 测试
 
 ```bash
-mvn test                                  # 178 项通过，1 项真实链冒烟默认跳过
+mvn test                                  # 191 项通过，1 项真实链冒烟默认跳过
 node scripts/e2e.mjs                      # 20 项端到端（需服务已启动、库已初始化）
 node scripts/e2e-file.mjs                 # 13 项文件模块端到端（上传/下载/越权/攻击拦截）
+node scripts/e2e-audit.mjs                # 14 项操作日志端到端（落库/脱敏/追踪号/筛选/越权）
 ```
 
 覆盖：摘要 7 条固定向量（Java==Node==文档）、keccak 派生与 js-sha3 交叉验证、
 JWT 往返/过期/篡改、业务服务状态机与校验（Mockito）、调度器成功/退避/DEAD/冲销回写、
 异常处理器（standalone MockMvc）、**文件魔数/白名单/归属/路径穿越**（真实临时目录）、
-文件接口 JSON 契约与下载响应头。
+文件接口 JSON 契约与下载响应头、**审计切面成功/失败/脱敏/独立事务/故障降级**。
 
 ## 已知边界（如实说明，勿掩盖）
 
 1. **上链默认 Mock 网关**（`CHAIN_GATEWAY_MODE=mock`）——`blockchain_transaction.contract_address` 是占位零地址；真实链接入需切 `web3j` 并启动节点；
 2. 支出创建接口仍接收前端传入的 `proofSha256`，**未强制先上传文件再传 fileId**——API-74/75 已可用，但业务侧绑定（`FileStorageService.bind`）尚未接到支出流程里；
-3. **API-76 操作日志未实现**（`operation_log` 表已建）；
+3. 审计日志与业务接口**不是同一事务**（刻意设计）：业务失败时审计仍提交，但极端情况下
+   「业务已提交、审计写失败」只允许 ERROR 告警，不回滚业务——若合规要求强一致需改事务消息；
 4. 文件存储单实例本地磁盘，无备份/无异地冗余——重新部署前需自行备份 `APP_STORAGE_ROOT`；
 5. `@Scheduled` 调度器在数据库不可达时按轮次 WARN 降级，恢复后自动继续。

@@ -105,7 +105,7 @@ class ProjectServiceTest {
     }
 
     @Test
-    @DisplayName("创建：结束时间早于开始时间被拒绝（参数校验 ERR-10002）")
+    @DisplayName("创建：结束时间早于开始时间被拒绝（BIZ-02 ERR-30005）")
     void createRejectsInvertedTimeWindow() {
         ProjectUpsertReq bad = new ProjectUpsertReq("t", "s", "c", "EDU", 1000L,
                 OffsetDateTime.parse("2027-01-10T09:00:00+08:00"),
@@ -113,13 +113,74 @@ class ProjectServiceTest {
         assertThatThrownBy(() -> service.orgCreate(ORG_ID, bad))
                 .isInstanceOf(BizException.class)
                 .extracting("errorCode.code")
-                .isEqualTo("ERR-10002");
+                .isEqualTo("ERR-30005");
+    }
+
+    @Test
+    @DisplayName("创建：结束时间早于当前时间被拒绝（BIZ-02，绕过前端直接调接口也拦得住）")
+    void createRejectsExpiredWindow() {
+        // 时钟固定为 2026-12-02T04:00Z；这里结束时间是 2026-12-01，已过期
+        ProjectUpsertReq bad = new ProjectUpsertReq("t", "s", "c", "EDU", 1000L,
+                OffsetDateTime.parse("2026-11-01T09:00:00+08:00"),
+                OffsetDateTime.parse("2026-12-01T09:00:00+08:00"), null);
+
+        assertThatThrownBy(() -> service.orgCreate(ORG_ID, bad))
+                .isInstanceOf(BizException.class)
+                .extracting("errorCode.code")
+                .isEqualTo("ERR-30005");
+
+        verify(projectMapper, never()).insert(any(CharityProject.class));
+    }
+
+    @Test
+    @DisplayName("编辑：结束时间已过期同样被拒绝（BIZ-02 对编辑生效，不只是创建）")
+    void updateRejectsExpiredWindow() {
+        when(projectMapper.selectByNo("PRJ20261202000001")).thenReturn(project("DRAFT"));
+        ProjectUpsertReq bad = new ProjectUpsertReq("t", "s", "c", "EDU", 1000L,
+                OffsetDateTime.parse("2026-11-01T09:00:00+08:00"),
+                OffsetDateTime.parse("2026-12-01T09:00:00+08:00"), null);
+
+        assertThatThrownBy(() -> service.orgUpdate(ORG_ID, "PRJ20261202000001", bad))
+                .isInstanceOf(BizException.class)
+                .extracting("errorCode.code")
+                .isEqualTo("ERR-30005");
+
+        verify(projectMapper, never()).updateById(any(CharityProject.class));
     }
 
     @Test
     @DisplayName("提交审核：状态机 DRAFT→PENDING_REVIEW（条件更新防并发双提交）")
     void submitTransitionsState() {
         when(projectMapper.selectByNo("PRJ20261202000001")).thenReturn(project("DRAFT"));
+        when(projectMapper.update(any(), any())).thenReturn(1);
+
+        service.orgSubmit(ORG_ID, "PRJ20261202000001");
+
+        verify(projectMapper).update(eq(null),
+                any(com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper.class));
+    }
+
+    @Test
+    @DisplayName("提交审核：同组织待审达 5 个时拒绝（BIZ-04 ERR-30007），且不改状态")
+    void submitRejectsWhenPendingQuotaReached() {
+        when(projectMapper.selectByNo("PRJ20261202000001")).thenReturn(project("DRAFT"));
+        when(projectMapper.countByOrgAndStatus(ORG_ID, "PENDING_REVIEW")).thenReturn(5L);
+
+        assertThatThrownBy(() -> service.orgSubmit(ORG_ID, "PRJ20261202000001"))
+                .isInstanceOf(BizException.class)
+                .extracting("errorCode.code")
+                .isEqualTo("ERR-30007");
+
+        // 先锁组织行再计数：并发提交必须在同一临界区内计数，否则上限会被突破
+        verify(userMapper).lockById(ORG_ID);
+        verify(projectMapper, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("提交审核：待审 4 个时放行（上限是 5，边界不能写成 > 4）")
+    void submitAllowsUnderPendingQuota() {
+        when(projectMapper.selectByNo("PRJ20261202000001")).thenReturn(project("DRAFT"));
+        when(projectMapper.countByOrgAndStatus(ORG_ID, "PENDING_REVIEW")).thenReturn(4L);
         when(projectMapper.update(any(), any())).thenReturn(1);
 
         service.orgSubmit(ORG_ID, "PRJ20261202000001");

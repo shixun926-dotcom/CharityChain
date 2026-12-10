@@ -1,5 +1,6 @@
 package com.charitychain.chain.controller;
 
+import com.charitychain.audit.annotation.AuditLog;
 import com.charitychain.chain.dto.ChainHealthVO;
 import com.charitychain.chain.dto.ChainTaskVO;
 import com.charitychain.chain.service.ChainQueryService;
@@ -37,6 +38,7 @@ public class SysChainController {
     }
 
     /** API-66 重推失败任务。 */
+    @AuditLog(action = "CHAIN_TASK_RETRY", resourceType = "CHAIN_TASK")
     @PostMapping("/chain-tasks/{taskNo}/retry")
     public ApiResponse<Map<String, Object>> retry(@PathVariable String taskNo) {
         return ApiResponse.ok(queryService.retry(taskNo));

@@ -26,6 +26,14 @@ public class FundFlowVO {
     /** 捐赠人派生地址（支出/冲销为空）。 */
     private String donorRef;
 
+    /**
+     * 记录状态：捐赠为 CONFIRMED；支出为 CONFIRMED 或 REVERSED（被冲销）。
+     *
+     * <p>必须透出，否则前端无法区分「这笔支出还算在净支出里」还是「已被冲销回补」，
+     * 页面上总支出与流水明细会对不上。</p>
+     */
+    private String status;
+
     public String getRecordType() {
         return recordType;
     }
@@ -80,5 +88,13 @@ public class FundFlowVO {
 
     public void setDonorRef(String donorRef) {
         this.donorRef = donorRef;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 }

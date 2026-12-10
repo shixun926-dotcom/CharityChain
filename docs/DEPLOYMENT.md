@@ -17,7 +17,7 @@
 | **A 前端** | Node.js | 完整界面：首页、项目列表/详情、捐赠、链上核验、登录、两个后台 | 约 5 分钟 |
 | **B 数据库** | MySQL 8 | 11 张表 + 7 账号 / 5 项目 / 42 笔捐赠 / 6 笔支出，并通过 49 项一致性校验 | 约 3 分钟 |
 | **C 区块链** | Node.js | 合约编译、26 项单元测试、部署到本地链并拿到合约地址 | 约 8 分钟（首次需下载编译器） |
-| **D 后端** | JDK 17+、Maven、MySQL | 178 项测试；启动后跑 **20 项业务链** + **13 项文件模块端到端**（上传/下载/越权/攻击拦截） | 约 10 分钟 |
+| **D 后端** | JDK 17+、Maven、MySQL | 191 项测试；启动后跑 **20 项业务链** + **13 项文件** + **14 项操作日志**端到端 | 约 10 分钟 |
 
 > **重要**：后端阶段二已实现业务主线（认证 / 项目 / 捐赠 / 支出 / 上链调度），但要注意两点：
 > - 上链走 **Mock 网关**（本地模拟出块，2 秒内确认）；Outbox 调度、状态机、业务回写是真实逻辑，
@@ -433,7 +433,7 @@ mvn test
 预期结尾：
 
 ```
-[INFO] Tests run: 178, Failures: 0, Errors: 0, Skipped: 1
+[INFO] Tests run: 191, Failures: 0, Errors: 0, Skipped: 1
 [INFO] BUILD SUCCESS
 ```
 
@@ -507,6 +507,30 @@ PASS  未登录下载被拒 401
 > 需要先执行路径 B 的种子数据。产生的临时文件落在 `backend/uploads`，
 > 数据库记录可用 `DELETE FROM file_attachment;` 清理。
 
+### D3-3. 操作日志冒烟（14 项断言）
+
+```bash
+node backend/scripts/e2e-audit.mjs
+```
+
+预期：
+
+```
+PASS  X-Request-Id 头体一致 | e2e-audit-login-0001 / e2e-audit-login-0001
+PASS  成功登录日志已记录
+PASS  失败登录日志已记录且 errorCode 正确
+PASS  项目创建日志已记录
+PASS  密码不明文入日志
+PASS  日志包含脱敏标记
+PASS  时间格式带 +08:00（DATETIME(3) 允许毫秒）
+PASS  失败筛选生效
+PASS  组织访问日志被拒 403
+结果：14 PASS / 0 FAIL
+```
+
+脚本会触发成功登录、错误密码登录与项目创建，再用 SYS_ADMIN 查询 `API-76`，
+验证日志落库、脱敏、`X-Request-Id` 一致性与越权拦截。产生的日志与草稿项目脚本末尾自动清理。
+
 ### D4. 手工验证统一响应体
 
 ```bash
@@ -522,6 +546,61 @@ curl -i http://127.0.0.1:8080/api/admin/projects
 
 > 与公共层阶段不同：现在「未登录」在进入路由匹配前就被拦截，返回 401 而不是 404——
 > 这是文档 2.3「其余 → authenticated」的正确行为。
+
+### D4-2. 运维端点：健康检查与接口文档
+
+```bash
+# 健康检查：匿名只返回总体状态（明细含磁盘路径与库名，不对外）
+curl -s http://127.0.0.1:8080/actuator/health
+
+# 需要看 db / chainTasks 明细时带管理员 token
+TOKEN=$(curl -s -X POST http://127.0.0.1:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"platform","password":"Admin@123456"}' | python -c "import sys,json;print(json.load(sys.stdin)['data']['accessToken'])")
+curl -s http://127.0.0.1:8080/actuator/health -H "Authorization: Bearer $TOKEN" | python -m json.tool
+
+# 接口文档（浏览器打开可直接试调：点 Authorize 填 accessToken）
+#   http://127.0.0.1:8080/swagger-ui.html
+curl -s http://127.0.0.1:8080/v3/api-docs | head -c 200
+```
+
+带 token 时能看到：
+
+```json
+{
+  "status": "UP",
+  "components": {
+    "db": { "status": "UP", "details": { "database": "MySQL" } },
+    "chainTasks": { "status": "UP", "details": { "mode": "mock", "pendingTasks": 4, "deadTasks": 0 } }
+  }
+}
+```
+
+> `chainTasks` 是自定义检查项：`DEAD > 0` 时状态变为 `DEGRADED`（HTTP 仍是 200，
+> 避免有历史失败任务的实例被负载均衡摘掉），需要管理员到「上链任务」页重推。
+> 该检查不发起 RPC，链节点连通性看 API-67 `/api/sys/chain/health`。
+
+### D4-3. 限流与维护任务
+
+注册接口默认同 IP 每小时 20 次。想现场验证拦截，把阈值临时调小：
+
+```bash
+APP_RATE_LIMIT_REGISTER_PER_HOUR=2 mvn spring-boot:run
+# 连续 3 次注册（用户名已存在即可，不会真的建用户）
+# 第 3 次：429 + {"code":"ERR-10005","message":"注册过于频繁..."}
+```
+
+维护任务默认开启，cron 全部可配（`app.maintenance.*`）：
+
+| 任务 | 默认 cron | 行为 |
+|---|---|---|
+| 项目到期关闭 | 每小时第 5 分 | `PUBLISHED` 且已过 `end_at` → `CLOSED` |
+| 状态对账 | 每小时第 20 分 | 链上任务成功但业务仍在中间态 → 回填 |
+| 汇总校验 | 每天 03:10 | 账面与明细不一致 → **只告警**，不改数据 |
+| 摘要巡检 | 每天 03:30 | 抽查最近 20 条重算摘要比对 |
+| 死任务清理 | 每天 04:00 | 删除 30 天前的 `DEAD` 任务 |
+
+> 演示「到期自动关闭」时，把 `app.maintenance.close-expired-cron` 改成 `0 * * * * *`
+> 重启即可，不用改代码。
 
 ### D5. 打包成可执行 jar（可选）
 
@@ -563,11 +642,13 @@ APP_JWT_SECRET=xxx DB_PASSWORD=xxx java -jar target/charity-chain-backend-0.1.0-
 | 9 | `cd contracts && npx hardhat test` | `26 passing` |
 | 10 | 部署后 `cat deployment.json` | `address` 非空、`chainId` 为 `31337` |
 | 11 | `eth_getCode` | 返回 `0x6080...` 而非 `0x` |
-| 12 | `cd backend && mvn test` | `Tests run: 178, Failures: 0` |
+| 12 | `cd backend && mvn test` | `Tests run: 191, Failures: 0` |
 | 13 | `node backend/scripts/e2e.mjs`（服务已启动） | `通过 20 / 20` |
 | 14 | 未带 token `curl /api/admin/projects` | 401 + `ERR-20003` |
 | 15 | `node backend/scripts/e2e-file.mjs`（服务已启动） | `13 PASS / 0 FAIL` |
 | 16 | 上传后 `ls $APP_STORAGE_ROOT` | 文件在业务子目录，不在 Web 静态目录 |
+| 17 | `node backend/scripts/e2e-audit.mjs`（服务已启动） | `14 PASS / 0 FAIL` |
+| 18 | 用 SYS_ADMIN `GET /api/sys/logs` | 返回写操作日志，密码字段为 `***` |
 
 ---
 

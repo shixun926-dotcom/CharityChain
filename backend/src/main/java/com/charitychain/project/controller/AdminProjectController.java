@@ -1,5 +1,6 @@
 package com.charitychain.project.controller;
 
+import com.charitychain.audit.annotation.AuditLog;
 import com.charitychain.auth.LoginUser;
 import com.charitychain.common.api.ApiResponse;
 import com.charitychain.common.api.PageResult;
@@ -46,6 +47,7 @@ public class AdminProjectController {
      * 通过时返回 {@code status=PUBLISHING + chainTaskNo}——前端必须据此提示「正在上链」，
      * 而不是当成已经上线（文档 7.5）。
      */
+    @AuditLog(action = "PROJECT_REVIEW", resourceType = "PROJECT")
     @PostMapping("/{projectNo}/review")
     public ApiResponse<Map<String, Object>> review(@AuthenticationPrincipal LoginUser principal,
                                                    @PathVariable String projectNo,

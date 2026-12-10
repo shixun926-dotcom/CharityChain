@@ -8,6 +8,7 @@ import com.charitychain.common.api.ErrorCode;
 import com.charitychain.common.api.PageResult;
 import com.charitychain.common.constant.RecordType;
 import com.charitychain.common.exception.BizException;
+import com.charitychain.common.exception.FieldErrorItem;
 import com.charitychain.common.util.BizNoGenerator;
 import com.charitychain.common.util.BizNoType;
 import com.charitychain.common.util.DigestService;
@@ -50,6 +51,9 @@ public class ProjectService {
 
     /** 可编辑的项目状态。 */
     private static final List<String> EDITABLE = List.of("DRAFT", "REJECTED");
+
+    /** BIZ-04：同一组织同时最多存在 5 个待审核项目。 */
+    private static final int MAX_PENDING_REVIEW = 5;
 
     private final CharityProjectMapper projectMapper;
 
@@ -122,11 +126,25 @@ public class ProjectService {
                 donationMapper.countConfirmedByProject(project.getId()), progress);
     }
 
-    /** 资金流水分页（API-23）。 */
-    public PageResult<FundFlowVO> pageRecords(String projectNo, int page, int size) {
+    /** 资金流水分页（API-23）。{@code direction} 为 IN/OUT 时按流向筛选，null 为全部。 */
+    public PageResult<FundFlowVO> pageRecords(String projectNo, int page, int size, String direction) {
         CharityProject project = requireProject(projectNo);
-        Page<FundFlowVO> result = projectMapper.selectFundFlow(new Page<>(page, size), project.getId());
+        String normalized = normalizeDirection(direction);
+        Page<FundFlowVO> result = projectMapper.selectFundFlow(
+                new Page<>(page, size), project.getId(), normalized);
         return PageResult.of(result.getRecords(), page, size, result.getTotal());
+    }
+
+    /** 只接受 IN/OUT（大小写不敏感）；空值表示不过滤，其余取值按参数错误处理，避免前端静默拿到全量。 */
+    private static String normalizeDirection(String direction) {
+        if (direction == null || direction.isBlank()) {
+            return null;
+        }
+        String upper = direction.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"IN".equals(upper) && !"OUT".equals(upper)) {
+            throw BizException.param("direction", "只支持 IN 或 OUT");
+        }
+        return upper;
     }
 
     /** 执行进度（API-24）。 */
@@ -178,6 +196,7 @@ public class ProjectService {
             throw new BizException(ErrorCode.PROJECT_STATUS_CONFLICT,
                     "当前状态 " + project.getStatus() + " 不允许提交审核");
         }
+        requirePendingReviewQuota(orgUserId);
         // DRAFT/REJECTED → PENDING_REVIEW（条件更新，防并发双提交）
         int rows = projectMapper.update(null, new LambdaUpdateWrapper<CharityProject>()
                 .eq(CharityProject::getId, project.getId())
@@ -186,6 +205,24 @@ public class ProjectService {
                 .set(CharityProject::getSubmittedAt, utcNow(clock)));
         if (rows == 0) {
             throw new BizException(ErrorCode.PROJECT_STATUS_CONFLICT);
+        }
+    }
+
+    /**
+     * BIZ-04：同组织待审核项目不超过 5 个。
+     *
+     * <p>先锁组织账号行再计数，而不是直接 COUNT：两个并发提交会同时读到 4 而双双放行，
+     * 上限就形同虚设。锁定后第二个请求阻塞到前一个事务提交，读到的就是 5。</p>
+     *
+     * <p>锁的代价是同一组织的提交串行化——这个粒度可以接受：提交是低频人工操作，
+     * 且串行的只是「同一组织」，不影响其他组织与捐赠等高频路径。</p>
+     */
+    private void requirePendingReviewQuota(long orgUserId) {
+        userMapper.lockById(orgUserId);
+        long pending = projectMapper.countByOrgAndStatus(orgUserId, "PENDING_REVIEW");
+        if (pending >= MAX_PENDING_REVIEW) {
+            throw new BizException(ErrorCode.PROJECT_PENDING_LIMIT,
+                    "最多同时提交 " + MAX_PENDING_REVIEW + " 个待审核项目，请等已有项目审核完成后再提交");
         }
     }
 
@@ -199,11 +236,13 @@ public class ProjectService {
         projectMapper.deleteById(project.getId());
     }
 
-    /** 组织自己的项目（全状态，API-25）。 */
+    /** 组织自己的项目（全状态，API-25；status 为空表示全部）。 */
     public PageResult<ProjectVO> orgPage(long orgUserId, ProjectQuery query) {
         Page<CharityProject> page = new Page<>(query.pageOr(1), query.sizeOr(10));
         LambdaQueryWrapper<CharityProject> wrapper = new LambdaQueryWrapper<CharityProject>()
                 .eq(CharityProject::getOrgUserId, orgUserId)
+                .eq(query.status() != null && !query.status().isBlank(),
+                        CharityProject::getStatus, query.status())
                 .like(query.keyword() != null && !query.keyword().isBlank(),
                         CharityProject::getTitle, query.keyword())
                 .orderByDesc(CharityProject::getId);
@@ -322,12 +361,30 @@ public class ProjectService {
         project.setEndAt(toUtc(req.endAt()));
     }
 
+    /**
+     * BIZ-02：{@code end_at > start_at}，且 {@code end_at > 当前时间}。
+     *
+     * <p>两条都用 {@link ErrorCode#PROJECT_TIME_INVALID}（ERR-30005），并带字段明细，
+     * 前端可以把错误定位到「结束时间」输入框，而不是弹一个笼统的提示。</p>
+     *
+     * <p>后端必须自己校验「晚于当前时间」：前端表单也校验了，但接口是公开契约，
+     * 直接调接口就能绕过——一条已过期的募捐项目会立刻被判定为「已结束」，
+     * 却占着待审队列、还能被审核通过后上链，产生一笔永远无法募捐的存证。</p>
+     */
     private void validateTimeWindow(ProjectUpsertReq req) {
         LocalDateTime start = toUtc(req.startAt());
         LocalDateTime end = toUtc(req.endAt());
         if (!end.isAfter(start)) {
-            throw BizException.param("endAt", "结束时间必须晚于开始时间");
+            throw timeInvalid("endAt", "结束时间必须晚于开始时间");
         }
+        if (!end.isAfter(utcNow(clock))) {
+            throw timeInvalid("endAt", "结束时间必须晚于当前时间");
+        }
+    }
+
+    private static BizException timeInvalid(String field, String message) {
+        return new BizException(ErrorCode.PROJECT_TIME_INVALID, message,
+                List.of(new FieldErrorItem(field, message)));
     }
 
     static LocalDateTime toUtc(java.time.OffsetDateTime time) {

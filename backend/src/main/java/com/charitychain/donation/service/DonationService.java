@@ -11,6 +11,8 @@ import com.charitychain.common.util.BizNoGenerator;
 import com.charitychain.common.util.BizNoType;
 import com.charitychain.common.util.DigestService;
 import com.charitychain.common.util.DonorRefDeriver;
+import com.charitychain.donation.dto.AdminDonationQuery;
+import com.charitychain.donation.dto.AdminDonationVO;
 import com.charitychain.donation.dto.DonationCreateReq;
 import com.charitychain.donation.dto.DonationVO;
 import com.charitychain.donation.entity.DonationRecord;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -175,6 +178,43 @@ public class DonationService {
                 .map(r -> DonationVO.of(r, projectMapper.selectById(r.getProjectId())))
                 .toList();
         return PageResult.of(list, page, size, result.getTotal());
+    }
+
+    // ------------------------------------------------------------------
+    // API-42 管理端全量查询
+    // ------------------------------------------------------------------
+
+    /** 管理端捐赠明细：按项目/状态/关键词/时间区间检索（文档 F-DN-07）。 */
+    public PageResult<AdminDonationVO> adminPage(AdminDonationQuery query) {
+        int page = query.pageOr(1);
+        int size = query.sizeOr(20);
+        String status = trimToNull(query.status());
+        if (status != null && !List.of("PENDING", "CONFIRMED", "FAILED").contains(status)) {
+            throw BizException.param("status", "只支持 PENDING / CONFIRMED / FAILED");
+        }
+        Page<DonationRecordMapper.AdminDonationRow> result = donationMapper.selectAdminPage(
+                new Page<>(page, size),
+                trimToNull(query.projectNo()),
+                status,
+                trimToNull(query.keyword()),
+                toUtcOrNull(query.from()),
+                toUtcOrNull(query.to()));
+        List<AdminDonationVO> list = result.getRecords().stream()
+                .map(AdminDonationVO::of)
+                .toList();
+        return PageResult.of(list, page, size, result.getTotal());
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static LocalDateTime toUtcOrNull(java.time.OffsetDateTime time) {
+        return time == null ? null : time.atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }
 
     // ------------------------------------------------------------------

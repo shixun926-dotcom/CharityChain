@@ -1,5 +1,6 @@
 package com.charitychain.file.controller;
 
+import com.charitychain.audit.annotation.AuditLog;
 import com.charitychain.auth.LoginUser;
 import com.charitychain.common.api.ApiResponse;
 import com.charitychain.file.dto.DownloadedFile;
@@ -44,6 +45,7 @@ public class FileController {
      * <p>{@code file} 声明为可选，让 Service 统一抛出带字段明细的
      * {@code ERR-10002}，而不是让 Spring 抛缺参异常走兜底 500。</p>
      */
+    @AuditLog(action = "FILE_UPLOAD", resourceType = "FILE")
     @PostMapping
     public ApiResponse<FileVO> upload(@AuthenticationPrincipal LoginUser principal,
                                       @RequestParam(value = "bizType", required = false) String bizType,

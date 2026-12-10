@@ -1,5 +1,6 @@
 package com.charitychain.donation.controller;
 
+import com.charitychain.audit.annotation.AuditLog;
 import com.charitychain.auth.LoginUser;
 import com.charitychain.common.api.ApiResponse;
 import com.charitychain.donation.dto.DonationCreateReq;
@@ -40,6 +41,7 @@ public class DonationController {
      * 成功返回 <b>202 Accepted</b>：上链是异步的，200 会让前端误以为已经完成
      * （文档 7.5）。幂等重放同样返回 202 与首次数据，不报错。</p>
      */
+    @AuditLog(action = "DONATION_CREATE", resourceType = "DONATION")
     @PostMapping
     public ResponseEntity<ApiResponse<Map<String, Object>>> create(
             @AuthenticationPrincipal LoginUser principal,

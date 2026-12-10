@@ -21,6 +21,7 @@
 | v2.0.1 | 2026-12-02 | **实施期修正**（落地数据库与合约时发现）：① 修正 4.4 冲销统计口径——原表述「减去冲销金额」与原记录置 `REVERSED` 双重扣减，改为「只累加 `type=EXPENSE AND status=CONFIRMED`」；② 补充 0.2 与 12.4 的 SQL 会话时区约定——`SYSTEM`(+08:00) 下 `UNIX_TIMESTAMP()` 与 UTC 存储值差 8 小时，会导致摘要重算不一致；③ 现状记录：合约已实现并通过 26 项测试，数据库已初始化并通过 49 项一致性校验 |
 | v2.1 | 2026-12-02 | **后端公共层落地**：① 5.5.3 补入四条已三方验证的摘要基准；② 8.2 补充 `common/constant`、`common/web`（`RequestContext` / `RequestIdFilter`）、`ValidationMessages.properties`，`util` 下补充 `BizNoType` / `BizNoSequenceProvider`，`config` 补充 `TimeConfig`；③ 8.6 将 Spring Boot 版本由 3.2.x 核实为 3.5.6（JDK 25 环境）；④ 现状记录：公共层已实现并通过 58 项测试，摘要与 Node 种子生成器交叉验证一致 |
 | v2.2 | 2026-12-02 | **业务主线落地（阶段二完成）**：① 新增 `sys_sequence` 表（6.3/6.4，10→11 张）——单号取号用「upsert + 读回 seq 列」，不能用 `LAST_INSERT_ID()` 读业务序号（首次插入不设置它，池化连接上会读到其他表残留自增值甚至 0，表现为间歇性「当日单号已用尽」）；② 实现 API-01~04/20~32/40/41/06/50~55 及 Outbox 调度（`ChainTaskScheduler` + Mock 网关，阶段三换 Web3j 仅需实现 `ChainGateway` 接口）；③ `DonorRefDeriver` 已实现（BC keccak-256，与 Node js-sha3 交叉验证一致）；④ 8.6 依赖核实：MyBatis-Plus 3.5.7（`mybatis-plus-spring-boot3-starter`）、jjwt 0.12.6、bcprov 1.78.1；⑤ 现状记录：`mvn test` 98 项全绿，`backend/scripts/e2e.mjs` 20 项端到端全通过，摘要校验 53 项（种子 49 + e2e 新增 4）全一致 |
+| v2.4 | 2026-12-04 | **F-SY-03 操作日志落地（API-76）**：① `audit/` 包新增 `@AuditLog` 注解 + `AuditLogAspect` 环绕通知，显式标注 20 个写接口（登录/注册/改密、项目 CRUD+提交+审核+进度、捐赠、支出申请/审核/冲销、用户创建/禁用/改角色/重置密码、上链任务重推、文件上传），查询接口一律不记（文档 10.3）；② 六项防泄漏设计：密码/token/secret/privateKey/手机/身份证子串打码、复杂对象只取简单字段、文件与 Request 跳过、摘要 ≤2000 字符、IP 取 XFF 首段、业务异常原样重抛且失败也落库；③ `OperationLogService.append` 用 `REQUIRES_NEW` 独立事务——业务回滚不抹掉失败痕迹，日志写失败只告警不回滚业务；④ 时间入参带时区、Service 内转 UTC 比较，不依赖 MySQL 时区表；⑤ 现状记录：`mvn test` **191 项全绿**，`backend/scripts/e2e-audit.mjs` **14 项端到端全通过**（含追踪号头体一致、密码明文零泄露、越权 403） |
 | v2.3 | 2026-12-03 | **验证统计、真实链接入与系统支撑落地**：① 阶段二·五实现链上链下验证（API-62/63/64）、链上台账与任务运维（API-60/61/65/66/67）、资金流向与统计（API-22/70~73）；② 阶段三实现 `Web3jChainGateway`（写）与 `Web3jChainLedger`（读），`CHAIN_GATEWAY_MODE=web3j` 切换，真实链冒烟通过；③ 系统管理 API-05/07~11（账号治理）；④ **P1 文件上传 API-74/75** 落地：`file/{entity,mapper,dto,properties,service,controller}`，严格执行 3.7 的六条安全要求（扩展名白名单 + 魔数校验 + UUID 重命名 + 非 Web 目录 + 归属校验 + 路径穿越防护），MIME 按白名单映射而非信任客户端 Content-Type；⑤ 复用 `.env.example` 已预留的 `APP_STORAGE_ROOT`/`APP_UPLOAD_MAX_BYTES` 变量，并在 `application.yml` 补 multipart 5MB 限制；⑥ 现状记录：`mvn test` **178 项全绿**（新增 18 项文件模块测试），`backend/scripts/e2e-file.mjs` **13 项端到端全通过**（含越权 403、改扩展名攻击、超限 413、未登录 401） |
 
 ### 阅读指引
@@ -338,9 +339,9 @@ stateDiagram-v2
 | 编号     | 约束                                            | 违反时         |
 | ------ | --------------------------------------------- | ----------- |
 | BIZ-01 | 目标金额 1 元 ≤ 目标 ≤ 100 万元（即 100 ~ 100,000,000 分） | `ERR-40004` |
-| BIZ-02 | `end_at > start_at`，且 `end_at > 当前时间`         | `ERR-40005` |
+| BIZ-02 | `end_at > start_at`，且 `end_at > 当前时间`         | `ERR-30005` |
 | BIZ-03 | 项目一旦 `PUBLISHED`，目标金额与起止时间不可修改（影响链上摘要口径）      | `ERR-40006` |
-| BIZ-04 | 同一组织最多同时存在 5 个 `PENDING_REVIEW` 项目            | `ERR-40007` |
+| BIZ-04 | 同一组织最多同时存在 5 个 `PENDING_REVIEW` 项目            | `ERR-30007` |
 | BIZ-05 | 项目删除仅限 `DRAFT` 状态，采用软删除                       | `ERR-40008` |
 
 ### 3.3 捐赠管理模块（M3）
@@ -1435,6 +1436,11 @@ onChainDigest = bytes32( "0x" + digestHex )                            // 上链
 | `PROJECT`  | `targetAmountCent`                    | 目标金额                               |
 | `DONATION` | `donorRef` 小写 0x 地址                   | 派生地址，40 位 hex                      |
 | `EXPENSE`  | `categoryCode + ":" + proofSha256Hex` | 无证明材料时 `proofSha256Hex` 用 64 个 `0` |
+
+> **`proofSha256Hex` 必须由服务端计算**：组织先调 API-74 上传凭证（`bizType=EXPENSE_PROOF`），
+> 提交支出时只传 `proofFileId`，后端读取文件内容算 SHA-256 并参与摘要。
+> 若允许客户端直接传摘要，攻击者可以挑一个与凭证无关的哈希参与签名，链上存证就失去「凭证未被改动」的含义。
+> `proofSha256` 字段仅为兼容旧调用保留，传了 `proofFileId` 时会被忽略。
 | `REVERSAL` | `originalExpenseNo`                   | 被冲销支出的单号                           |
 
 #### 5.5.3 示例
@@ -2247,10 +2253,10 @@ ORDER BY day;
 |---|---|---|---|---|
 | API-20 | GET | `/api/projects` | 公开项目列表（分页/搜索/分类/状态） | 公开 |
 | API-21 | GET | `/api/projects/{projectNo}` | 项目详情 | 公开 |
-| API-22 | GET | `/api/projects/{projectNo}/trace` | 资金流向聚合 | 公开 |
-| API-23 | GET | `/api/projects/{projectNo}/records` | 资金流水分页 | 公开 |
+| API-22 | GET | `/api/projects/{projectNo}/trace` | 资金流向聚合（含 `expenseByCategory` 支出分类占比） | 公开 |
+| API-23 | GET | `/api/projects/{projectNo}/records` | 资金流水分页（可选 `direction=IN/OUT` 按流向筛选） | 公开 |
 | API-24 | GET | `/api/projects/{projectNo}/progress` | 执行进度列表 | 公开 |
-| API-25 | GET | `/api/org/projects` | 我的项目列表（全状态） | ORG |
+| API-25 | GET | `/api/org/projects` | 我的项目列表（全状态，可按 `status`/`keyword` 筛选） | ORG |
 | API-26 | POST | `/api/org/projects` | 创建项目（草稿） | ORG |
 | API-27 | PUT | `/api/org/projects/{projectNo}` | 编辑项目 | ORG |
 | API-28 | POST | `/api/org/projects/{projectNo}/submit` | 提交审核 | ORG |
@@ -2271,10 +2277,10 @@ ORDER BY day;
 
 | 编号 | 方法 | 路径 | 说明 | 权限 |
 |---|---|---|---|---|
-| API-50 | POST | `/api/org/expenses` | 提交支出申请 | ORG |
+| API-50 | POST | `/api/org/expenses` | 提交支出申请（凭证传 `proofFileId`，摘要由服务端算） | ORG |
 | API-51 | GET | `/api/org/expenses` | 本组织支出列表 | ORG |
 | API-52 | GET | `/api/org/expenses/{expenseNo}` | 支出详情 | ORG 本人 |
-| API-53 | GET | `/api/admin/expenses` | 待审/全部支出 | PLATFORM_ADMIN |
+| API-53 | GET | `/api/admin/expenses` | 待审/全部支出（含项目标题、组织名、凭证元信息） | PLATFORM_ADMIN |
 | API-54 | POST | `/api/admin/expenses/{expenseNo}/review` | 审核支出 | PLATFORM_ADMIN |
 | API-55 | POST | `/api/admin/expenses/{expenseNo}/reverse` | 发起冲销 | PLATFORM_ADMIN |
 
@@ -2915,6 +2921,7 @@ public class ChainGateway {
 | 多实例部署 | 课程项目单实例；若要多实例需引入 ShedLock 或数据库行锁（列入 Q-13） |
 | 项目汇总金额并发更新 | `UPDATE charity_project SET raised_amount = raised_amount + ? WHERE id = ?`（原子自增，不做「读-改-写」） |
 | 项目编辑并发覆盖 | MyBatis-Plus `@Version` 乐观锁，冲突返回 `ERR-10006` 提示重试 |
+| 同组织待审项目数上限（BIZ-04） | 提交审核时先 `SELECT id FROM sys_user WHERE id=? FOR UPDATE` 锁组织行，再 `COUNT(*)` 校验 ≤5；只 COUNT 不加锁时两个并发提交会同时读到 4 而双双放行 |
 | nonce 冲突 | 调度器**单线程**串行发交易（`@Scheduled` 默认单线程执行），彻底规避 |
 
 > 单线程调度是本项目的刻意选择：捐赠量在演示规模下每分钟个位数，串行完全够用，而 nonce 管理是 Web3j 使用中最容易踩的坑（并发时 `nonce too low` 几乎必现）。**性能不是问题的地方就不要引入并发。**
@@ -2930,6 +2937,8 @@ public class ChainGateway {
 | BouncyCastle | bcprov-jdk18on 1.78.1 | keccak-256（派生地址与 recordKey）；阶段三 Web3j 底层同样基于 BC |
 | MySQL | 8.0.16+ | 需要 `CHECK` 约束支持 |
 | Web3j | 4.10.x | 见 5.1 |
+| spring-boot-starter-actuator | 随 Boot 3.5.6 | `/actuator/health`，含自定义 `chainTasks` 检查（F-SY-05） |
+| springdoc-openapi | 2.8.9 | `/swagger-ui.html` + `/v3/api-docs`（Q-10）；仅课程演示公开，公网部署需限源 |
 | Node.js | 18 LTS 或 20 LTS | Vite 5 要求 18+ |
 | Vue | 3.4+ | — |
 | Element Plus | 2.5+ | — |

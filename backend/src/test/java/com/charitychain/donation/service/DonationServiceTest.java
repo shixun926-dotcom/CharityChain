@@ -1,11 +1,15 @@
 package com.charitychain.donation.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.charitychain.chain.service.ChainTaskService;
 import com.charitychain.common.constant.RecordType;
 import com.charitychain.common.exception.BizException;
 import com.charitychain.common.util.BizNoGenerator;
 import com.charitychain.common.util.DigestService;
 import com.charitychain.common.util.DonorRefDeriver;
+import com.charitychain.common.api.PageResult;
+import com.charitychain.donation.dto.AdminDonationQuery;
+import com.charitychain.donation.dto.AdminDonationVO;
 import com.charitychain.donation.dto.DonationCreateReq;
 import com.charitychain.donation.dto.DonationVO;
 import com.charitychain.donation.entity.DonationRecord;
@@ -21,7 +25,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -217,5 +223,52 @@ class DonationServiceTest {
                 .isInstanceOf(BizException.class)
                 .extracting("errorCode.code")
                 .isEqualTo("ERR-10003");
+    }
+
+    @Test
+    @DisplayName("API-42 管理端查询：非法 status 直接报参数错误，不打库")
+    void adminPageRejectsInvalidStatus() {
+        assertThatThrownBy(() -> service.adminPage(
+                new AdminDonationQuery(1, 20, null, "SOMETHING", null, null, null)))
+                .isInstanceOf(BizException.class)
+                .extracting("errorCode.code")
+                .isEqualTo("ERR-10002");
+
+        verify(donationMapper, never()).selectAdminPage(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("API-42 管理端查询：关键词去空格、时间转 UTC、出参为 UTC ISO")
+    void adminPageMapsRowsAndConvertsTime() {
+        DonationRecordMapper.AdminDonationRow row = new DonationRecordMapper.AdminDonationRow();
+        row.setDonationNo("DNT20261202000001");
+        row.setProjectNo("PRJ20261120000001");
+        row.setProjectTitle("山区儿童助学计划");
+        row.setUserId(5L);
+        row.setDonorName("林小善");
+        row.setAmount(500_000L);
+        row.setStatus("CONFIRMED");
+        row.setDonatedAt(LocalDateTime.of(2026, 12, 2, 3, 42, 6));
+        row.setTxHash("0xabc");
+
+        Page<DonationRecordMapper.AdminDonationRow> page = new Page<>(1, 20);
+        page.setRecords(List.of(row));
+        page.setTotal(1);
+        when(donationMapper.selectAdminPage(any(), any(), any(), any(), any(), any())).thenReturn(page);
+
+        PageResult<AdminDonationVO> result = service.adminPage(new AdminDonationQuery(
+                1, 20, null, null, " 林 ",
+                OffsetDateTime.parse("2026-12-01T00:00:00+08:00"), null));
+
+        assertThat(result.getTotal()).isEqualTo(1);
+        assertThat(result.getList()).hasSize(1);
+        assertThat(result.getList().get(0).donatedAt()).isEqualTo("2026-12-02T03:42:06Z");
+        assertThat(result.getList().get(0).donorName()).isEqualTo("林小善");
+
+        org.mockito.ArgumentCaptor<LocalDateTime> from =
+                org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(donationMapper).selectAdminPage(any(), any(), any(), eq("林"), from.capture(), any());
+        // 2026-12-01T00:00+08:00 = 2026-11-30T16:00Z
+        assertThat(from.getValue()).isEqualTo(LocalDateTime.of(2026, 11, 30, 16, 0));
     }
 }

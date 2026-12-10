@@ -128,15 +128,49 @@ class StatsServiceTest {
         p.setAvailableAmount(3200000L);
         when(projectMapper.selectByNo(p.getProjectNo())).thenReturn(p);
         when(donationMapper.countConfirmedByProject(1L)).thenReturn(28L);
-        when(expenseMapper.countConfirmedExpense(1L)).thenReturn(2L);
+        when(expenseMapper.countConfirmedExpense(1L)).thenReturn(3L);
         when(expenseMapper.sumInFlightAll(1L)).thenReturn(100000L);
+        when(expenseMapper.sumConfirmedByCategory(1L)).thenReturn(List.of(
+                category("SUPPLIES", 1080000L, 1L),
+                category("SERVICE", 450000L, 1L),
+                category("TRAVEL", 270000L, 1L)));
 
         ProjectTraceVO vo = service.trace(p.getProjectNo());
 
         assertThat(vo.availableAmount()).isEqualTo(3200000L);
         assertThat(vo.inFlightAmount()).isEqualTo(100000L);
         assertThat(vo.donationCount()).isEqualTo(28L);
-        assertThat(vo.expenseCount()).isEqualTo(2L);
+        assertThat(vo.expenseCount()).isEqualTo(3L);
+        // 分类口径必须与 spentAmount 对得上，否则环形图会与顶部数字矛盾
+        assertThat(vo.expenseByCategory()).hasSize(3);
+        assertThat(vo.expenseByCategory().get(0).categoryCode()).isEqualTo("SUPPLIES");
+        assertThat(vo.expenseByCategory().stream()
+                .mapToLong(ProjectTraceVO.ExpenseCategoryVO::amount).sum()).isEqualTo(1800000L);
+    }
+
+    @Test
+    @DisplayName("API-22 资金流向：无支出时分类为空数组而非 null")
+    void traceWithoutExpenseCategories() {
+        CharityProject p = new CharityProject();
+        p.setId(2L);
+        p.setProjectNo("PRJ20261128000003");
+        p.setRaisedAmount(800000L);
+        p.setSpentAmount(0L);
+        p.setAvailableAmount(800000L);
+        when(projectMapper.selectByNo(p.getProjectNo())).thenReturn(p);
+        when(expenseMapper.sumConfirmedByCategory(2L)).thenReturn(List.of());
+
+        ProjectTraceVO vo = service.trace(p.getProjectNo());
+
+        assertThat(vo.expenseByCategory()).isNotNull().isEmpty();
+    }
+
+    private static ExpenseRecordMapper.CategoryAmount category(String code, Long amount, Long cnt) {
+        ExpenseRecordMapper.CategoryAmount row = new ExpenseRecordMapper.CategoryAmount();
+        row.setCategoryCode(code);
+        row.setAmount(amount);
+        row.setCnt(cnt);
+        return row;
     }
 
     @Test

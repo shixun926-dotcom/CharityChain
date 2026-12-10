@@ -122,9 +122,17 @@ public class StatsService {
         if (project == null) {
             throw new BizException(ErrorCode.PROJECT_NOT_FOUND);
         }
+        List<ProjectTraceVO.ExpenseCategoryVO> byCategory = expenseMapper
+                .sumConfirmedByCategory(project.getId()).stream()
+                .map(row -> new ProjectTraceVO.ExpenseCategoryVO(
+                        row.getCategoryCode(),
+                        row.getAmount() == null ? 0L : row.getAmount(),
+                        row.getCnt() == null ? 0L : row.getCnt()))
+                .toList();
         return ProjectTraceVO.of(project,
                 donationMapper.countConfirmedByProject(project.getId()),
                 expenseMapper.countConfirmedExpense(project.getId()),
-                expenseMapper.sumInFlightAll(project.getId()));
+                expenseMapper.sumInFlightAll(project.getId()),
+                byCategory);
     }
 }

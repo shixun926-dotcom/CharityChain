@@ -14,8 +14,12 @@ import com.charitychain.expense.dto.ExpenseCreateReq;
 import com.charitychain.expense.dto.ExpenseVO;
 import com.charitychain.expense.entity.ExpenseRecord;
 import com.charitychain.expense.mapper.ExpenseRecordMapper;
+import com.charitychain.file.entity.FileAttachment;
+import com.charitychain.file.service.FileStorageService;
 import com.charitychain.project.entity.CharityProject;
 import com.charitychain.project.mapper.CharityProjectMapper;
+import com.charitychain.user.entity.SysUser;
+import com.charitychain.user.mapper.SysUserMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -25,9 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 支出与冲销服务（API-50~55）。文档 4.3/4.4 是本类的业务依据。
@@ -59,16 +65,23 @@ public class ExpenseService {
 
     private final DigestService digestService;
 
+    private final FileStorageService fileStorageService;
+
+    private final SysUserMapper userMapper;
+
     private final Clock clock;
 
     public ExpenseService(ExpenseRecordMapper expenseMapper, CharityProjectMapper projectMapper,
                           ChainTaskService chainTaskService, BizNoGenerator bizNoGenerator,
-                          DigestService digestService, Clock clock) {
+                          DigestService digestService, FileStorageService fileStorageService,
+                          SysUserMapper userMapper, Clock clock) {
         this.expenseMapper = expenseMapper;
         this.projectMapper = projectMapper;
         this.chainTaskService = chainTaskService;
         this.bizNoGenerator = bizNoGenerator;
         this.digestService = digestService;
+        this.fileStorageService = fileStorageService;
+        this.userMapper = userMapper;
         this.clock = clock;
     }
 
@@ -97,6 +110,15 @@ public class ExpenseService {
 
         LocalDateTime occurredAt = ProjectUtc.toUtc(req.occurredAt());
         long occurredEpoch = occurredAt.toEpochSecond(java.time.ZoneOffset.UTC);
+
+        // 凭证：优先用上传后的文件，摘要以服务端读到的文件内容为准（防客户端伪造）
+        FileAttachment proofFile = null;
+        String proofSha = req.proofSha256();
+        if (req.proofFileId() != null) {
+            proofFile = fileStorageService.requireUnbound(req.proofFileId(), orgUserId, "EXPENSE_PROOF");
+            proofSha = proofFile.getSha256();
+        }
+
         ExpenseRecord record = new ExpenseRecord();
         record.setExpenseNo(bizNoGenerator.next(BizNoType.EXPENSE));
         record.setProjectId(project.getId());
@@ -108,14 +130,20 @@ public class ExpenseService {
         record.setPurpose(req.purpose());
         record.setOccurredAt(occurredAt);
         // proof_sha256 列 NOT NULL：无文件时存全零占位（与 gen-seed 种子口径一致）
-        record.setProofSha256(req.proofSha256() == null || req.proofSha256().isBlank()
-                ? DigestService.ZERO_SHA256 : req.proofSha256().toLowerCase(java.util.Locale.ROOT));
+        record.setProofSha256(proofSha == null || proofSha.isBlank()
+                ? DigestService.ZERO_SHA256 : proofSha.toLowerCase(java.util.Locale.ROOT));
         record.setStatus("PENDING_REVIEW");
         record.setDigest(digestService.digestExpense(record.getExpenseNo(),
                 project.getProjectNo(), req.amount(), occurredEpoch,
-                req.categoryCode(), req.proofSha256()));
+                req.categoryCode(), proofSha));
         expenseMapper.insert(record);
-        return ExpenseVO.of(record, project);
+
+        if (proofFile != null) {
+            // 绑定放在插入之后：文件需要一个真实的 bizId；同事务内失败会一起回滚
+            fileStorageService.bind(orgUserId, "ORG", proofFile.getId(),
+                    "EXPENSE_PROOF", record.getId());
+        }
+        return ExpenseVO.of(record, project, orgNameOf(orgUserId), proofFile);
     }
 
     // ------------------------------------------------------------------
@@ -137,7 +165,7 @@ public class ExpenseService {
         if (!Long.valueOf(orgUserId).equals(record.getOrgUserId())) {
             throw new BizException(ErrorCode.EXPENSE_FORBIDDEN);
         }
-        return ExpenseVO.of(record, projectMapper.selectById(record.getProjectId()));
+        return toVOs(List.of(record)).get(0);
     }
 
     public PageResult<ExpenseVO> adminPage(int page, int size, String status) {
@@ -290,10 +318,56 @@ public class ExpenseService {
     // ------------------------------------------------------------------
 
     private PageResult<ExpenseVO> toPage(Page<ExpenseRecord> result, int page, int size) {
-        List<ExpenseVO> list = result.getRecords().stream()
-                .map(r -> ExpenseVO.of(r, projectMapper.selectById(r.getProjectId())))
+        return PageResult.of(toVOs(result.getRecords()), page, size, result.getTotal());
+    }
+
+    /**
+     * 批量装配支出视图：项目、组织名、凭证各查一次，不用逐行查库。
+     *
+     * <p>审核页一屏 20 条，逐行查三张表就是 60 次往返；这里固定 3 次。</p>
+     */
+    private List<ExpenseVO> toVOs(List<ExpenseRecord> records) {
+        if (records.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> projectIds = new HashSet<>();
+        Set<Long> expenseIds = new HashSet<>();
+        for (ExpenseRecord r : records) {
+            if (r.getProjectId() != null) {
+                projectIds.add(r.getProjectId());
+            }
+            expenseIds.add(r.getId());
+        }
+        Map<Long, CharityProject> projects = new HashMap<>();
+        for (CharityProject p : projectMapper.selectBatchIds(projectIds)) {
+            projects.put(p.getId(), p);
+        }
+        Set<Long> orgIds = new HashSet<>();
+        for (CharityProject p : projects.values()) {
+            if (p.getOrgUserId() != null) {
+                orgIds.add(p.getOrgUserId());
+            }
+        }
+        Map<Long, String> orgNames = new HashMap<>();
+        if (!orgIds.isEmpty()) {
+            for (SysUser u : userMapper.selectBatchIds(orgIds)) {
+                orgNames.put(u.getId(), u.getOrgName() != null ? u.getOrgName() : u.getNickname());
+            }
+        }
+        Map<Long, FileAttachment> proofs = fileStorageService.findBound("EXPENSE_PROOF", expenseIds);
+        return records.stream()
+                .map(r -> ExpenseVO.of(r, projects.get(r.getProjectId()),
+                        r.getOrgUserId() == null ? null : orgNames.get(r.getOrgUserId()),
+                        proofs.get(r.getId())))
                 .toList();
-        return PageResult.of(list, page, size, result.getTotal());
+    }
+
+    private String orgNameOf(Long orgUserId) {
+        if (orgUserId == null) {
+            return null;
+        }
+        SysUser user = userMapper.selectById(orgUserId);
+        return user == null ? null : (user.getOrgName() != null ? user.getOrgName() : user.getNickname());
     }
 
     private CharityProject requireProject(String projectNo) {

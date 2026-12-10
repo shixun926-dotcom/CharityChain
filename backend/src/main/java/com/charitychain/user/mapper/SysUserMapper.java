@@ -19,4 +19,17 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
     @Select("SELECT COUNT(*) FROM sys_user WHERE role_code = #{roleCode} "
             + "AND status = 1 AND deleted = 0")
     long countActiveByRole(@Param("roleCode") String roleCode);
+
+    /**
+     * 锁定一个用户行（{@code SELECT ... FOR UPDATE}），用于把同一组织的并发操作串行化。
+     *
+     * <p>当前用途是 BIZ-04「同组织最多 5 个待审项目」：只做 COUNT 校验挡不住并发——
+     * 两个请求可能同时读到 4 而都放行。先锁组织账号行再计数，第二个请求会等第一个提交后再读，
+     * 才能保证上限不被突破。必须在事务内调用，否则锁立即释放、等于没加。</p>
+     *
+     * @param id 用户 id
+     * @return 存在则返回 id，不存在返回 null
+     */
+    @Select("SELECT id FROM sys_user WHERE id = #{id} AND deleted = 0 FOR UPDATE")
+    Long lockById(@Param("id") Long id);
 }

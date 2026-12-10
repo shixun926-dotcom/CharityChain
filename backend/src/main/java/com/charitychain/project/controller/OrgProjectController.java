@@ -1,5 +1,6 @@
 package com.charitychain.project.controller;
 
+import com.charitychain.audit.annotation.AuditLog;
 import com.charitychain.auth.LoginUser;
 import com.charitychain.common.api.ApiResponse;
 import com.charitychain.common.api.PageResult;
@@ -34,17 +35,19 @@ public class OrgProjectController {
         this.projectService = projectService;
     }
 
-    /** API-25 我的项目列表（全状态）。 */
+    /** API-25 我的项目列表（全状态，可按状态筛选）。 */
     @GetMapping
     public ApiResponse<PageResult<ProjectVO>> myProjects(@AuthenticationPrincipal LoginUser principal,
                                                          @RequestParam(required = false) Integer page,
                                                          @RequestParam(required = false) Integer size,
-                                                         @RequestParam(required = false) String keyword) {
+                                                         @RequestParam(required = false) String keyword,
+                                                         @RequestParam(required = false) String status) {
         return ApiResponse.ok(projectService.orgPage(principal.userId(),
-                new ProjectQuery(page, size, keyword, null, null)));
+                new ProjectQuery(page, size, keyword, null, status)));
     }
 
     /** API-26 创建项目（草稿）。 */
+    @AuditLog(action = "PROJECT_CREATE", resourceType = "PROJECT")
     @PostMapping
     public ApiResponse<ProjectVO> create(@AuthenticationPrincipal LoginUser principal,
                                          @Valid @RequestBody ProjectUpsertReq req) {
@@ -52,6 +55,7 @@ public class OrgProjectController {
     }
 
     /** API-27 编辑项目（仅草稿/被驳回）。 */
+    @AuditLog(action = "PROJECT_UPDATE", resourceType = "PROJECT")
     @PutMapping("/{projectNo}")
     public ApiResponse<ProjectVO> update(@AuthenticationPrincipal LoginUser principal,
                                          @PathVariable String projectNo,
@@ -60,6 +64,7 @@ public class OrgProjectController {
     }
 
     /** API-28 提交审核。 */
+    @AuditLog(action = "PROJECT_SUBMIT", resourceType = "PROJECT")
     @PostMapping("/{projectNo}/submit")
     public ApiResponse<ProjectVO> submit(@AuthenticationPrincipal LoginUser principal,
                                          @PathVariable String projectNo) {
@@ -68,6 +73,7 @@ public class OrgProjectController {
     }
 
     /** API-29 删除草稿。 */
+    @AuditLog(action = "PROJECT_DELETE", resourceType = "PROJECT")
     @DeleteMapping("/{projectNo}")
     public ApiResponse<Void> delete(@AuthenticationPrincipal LoginUser principal,
                                     @PathVariable String projectNo) {
@@ -76,6 +82,7 @@ public class OrgProjectController {
     }
 
     /** API-30 发布执行进度。 */
+    @AuditLog(action = "PROGRESS_PUBLISH", resourceType = "PROJECT")
     @PostMapping("/{projectNo}/progress")
     public ApiResponse<Void> publishProgress(@AuthenticationPrincipal LoginUser principal,
                                              @PathVariable String projectNo,

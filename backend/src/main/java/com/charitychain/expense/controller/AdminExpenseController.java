@@ -1,5 +1,6 @@
 package com.charitychain.expense.controller;
 
+import com.charitychain.audit.annotation.AuditLog;
 import com.charitychain.auth.LoginUser;
 import com.charitychain.common.api.ApiResponse;
 import com.charitychain.common.api.PageResult;
@@ -47,6 +48,7 @@ public class AdminExpenseController {
     }
 
     /** API-54 审核支出：通过 → APPROVED + 上链任务；驳回 → REJECTED（remark 必填）。 */
+    @AuditLog(action = "EXPENSE_REVIEW", resourceType = "EXPENSE")
     @PostMapping("/{expenseNo}/review")
     public ApiResponse<Map<String, Object>> review(@AuthenticationPrincipal LoginUser principal,
                                                    @PathVariable String expenseNo,
@@ -57,6 +59,7 @@ public class AdminExpenseController {
     }
 
     /** API-55 发起冲销（reason 必填，文档 4.4）。 */
+    @AuditLog(action = "EXPENSE_REVERSAL", resourceType = "EXPENSE")
     @PostMapping("/{expenseNo}/reverse")
     public ApiResponse<Map<String, Object>> reverse(@AuthenticationPrincipal LoginUser principal,
                                                     @PathVariable String expenseNo,

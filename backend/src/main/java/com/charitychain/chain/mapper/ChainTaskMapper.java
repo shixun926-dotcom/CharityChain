@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.charitychain.chain.entity.ChainTask;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
@@ -75,6 +76,15 @@ public interface ChainTaskMapper extends BaseMapper<ChainTask> {
              ORDER BY id DESC LIMIT 1
             """)
     ChainTask selectSuccessByBiz(@Param("bizType") String bizType, @Param("bizNo") String bizNo);
+
+    /**
+     * 清理长期滞留的失败任务（F-SY-04 每日）。
+     *
+     * <p>只删 DEAD 且超过保留期的任务：SUCCESS 是上链审计痕迹，不能动；
+     * DEAD 的 payload 与 last_error 已在日志里留过，且管理员长时间未重推，才允许清。</p>
+     */
+    @Delete("DELETE FROM chain_task WHERE status = 'DEAD' AND updated_at < #{before}")
+    int deleteDeadBefore(@Param("before") LocalDateTime before);
 
     /** 各状态任务数（API-67 链上健康度）。 */
     @Select("SELECT status, COUNT(*) AS cnt FROM chain_task GROUP BY status")

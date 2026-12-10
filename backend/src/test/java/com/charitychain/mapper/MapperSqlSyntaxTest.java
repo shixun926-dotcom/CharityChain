@@ -5,6 +5,7 @@ import com.charitychain.chain.mapper.BlockchainTxMapper;
 import com.charitychain.chain.mapper.ChainTaskMapper;
 import com.charitychain.donation.mapper.DonationRecordMapper;
 import com.charitychain.expense.mapper.ExpenseRecordMapper;
+import com.charitychain.project.mapper.CharityProjectMapper;
 import com.charitychain.stats.mapper.StatsMapper;
 import org.apache.ibatis.builder.annotation.MapperAnnotationBuilder;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +31,7 @@ class MapperSqlSyntaxTest {
                 ChainTaskMapper.class,
                 DonationRecordMapper.class,
                 ExpenseRecordMapper.class,
+                CharityProjectMapper.class,
                 StatsMapper.class
         };
         for (Class<?> mapper : mappers) {

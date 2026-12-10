@@ -10,6 +10,9 @@ import com.charitychain.expense.dto.ExpenseCreateReq;
 import com.charitychain.expense.dto.ExpenseVO;
 import com.charitychain.expense.entity.ExpenseRecord;
 import com.charitychain.expense.mapper.ExpenseRecordMapper;
+import com.charitychain.file.entity.FileAttachment;
+import com.charitychain.file.service.FileStorageService;
+import com.charitychain.user.mapper.SysUserMapper;
 import com.charitychain.project.entity.CharityProject;
 import com.charitychain.project.mapper.CharityProjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +49,10 @@ class ExpenseServiceTest {
 
     private ChainTaskService chainTaskService;
 
+    private FileStorageService fileStorageService;
+
+    private SysUserMapper userMapper;
+
     private ExpenseService service;
 
     private static final Clock CLOCK =
@@ -60,6 +67,8 @@ class ExpenseServiceTest {
         expenseMapper = mock(ExpenseRecordMapper.class);
         projectMapper = mock(CharityProjectMapper.class);
         chainTaskService = mock(ChainTaskService.class);
+        fileStorageService = mock(FileStorageService.class);
+        userMapper = mock(SysUserMapper.class);
         // 单号 mock：next() 默认返回 null 会破坏摘要计算，必须打桩
         BizNoGenerator generator = mock(BizNoGenerator.class);
         when(generator.next(com.charitychain.common.util.BizNoType.EXPENSE))
@@ -67,7 +76,7 @@ class ExpenseServiceTest {
         when(generator.next(com.charitychain.common.util.BizNoType.REVERSAL))
                 .thenReturn("REV20261202000004");
         service = new ExpenseService(expenseMapper, projectMapper, chainTaskService,
-                generator, new DigestService(), CLOCK);
+                generator, new DigestService(), fileStorageService, userMapper, CLOCK);
         // LambdaUpdateWrapper 依赖 MP 的 TableInfo 缓存，单元测试手动注册
         var assistant = new org.apache.ibatis.builder.MapperBuilderAssistant(
                 new com.baomidou.mybatisplus.core.MybatisConfiguration(), "");
@@ -92,7 +101,7 @@ class ExpenseServiceTest {
 
     private static ExpenseCreateReq req(long amount) {
         return new ExpenseCreateReq("PRJ20261201000008", amount, "SUPPLIES", "采购冬衣",
-                OffsetDateTime.parse("2026-12-02T12:00:00+08:00"), null);
+                OffsetDateTime.parse("2026-12-02T12:00:00+08:00"), null, null);
     }
 
     @Test
@@ -258,6 +267,68 @@ class ExpenseServiceTest {
         assertThat(saved.getDigest()).isEqualTo(expect);
         verify(chainTaskService).createPending(eq(RecordType.REVERSAL), eq(saved.getId()),
                 eq(saved.getExpenseNo()), any());
+    }
+
+    @Test
+    @DisplayName("凭证文件：摘要用服务端算的 SHA-256，提交后把文件绑定到支出记录")
+    void createUsesProofFileDigestAndBinds() {
+        when(projectMapper.selectByNo("PRJ20261201000008"))
+                .thenReturn(project(500_000L, 180_000L, "0xabc"));
+        when(expenseMapper.sumInFlight(PROJECT_ID)).thenReturn(0L);
+
+        String fileSha = "a".repeat(64);
+        FileAttachment proof = new FileAttachment();
+        proof.setId(77L);
+        proof.setBizType("EXPENSE_PROOF");
+        proof.setOriginalName("发票.pdf");
+        proof.setMimeType("application/pdf");
+        proof.setSizeBytes(2048L);
+        proof.setSha256(fileSha);
+        when(fileStorageService.requireUnbound(77L, ORG_ID, "EXPENSE_PROOF")).thenReturn(proof);
+        // 真实 MP 会在 insert 后回填主键，单测里手动补上，否则绑定拿不到 bizId
+        org.mockito.Mockito.doAnswer(inv -> {
+            ((ExpenseRecord) inv.getArgument(0)).setId(9527L);
+            return 1;
+        }).when(expenseMapper).insert(any(ExpenseRecord.class));
+
+        ExpenseVO vo = service.create(ORG_ID, new ExpenseCreateReq("PRJ20261201000008",
+                180_000L, "SUPPLIES", "采购冬衣",
+                OffsetDateTime.parse("2026-12-02T12:00:00+08:00"), 77L,
+                // 客户端给一个假摘要，必须被文件摘要覆盖
+                "b".repeat(64)));
+
+        ArgumentCaptor<ExpenseRecord> captor = ArgumentCaptor.forClass(ExpenseRecord.class);
+        verify(expenseMapper).insert(captor.capture());
+        ExpenseRecord saved = captor.getValue();
+        assertThat(saved.getProofSha256()).isEqualTo(fileSha);
+        assertThat(saved.getDigest()).isEqualTo(new DigestService().digestExpense(
+                saved.getExpenseNo(), "PRJ20261201000008", 180_000L,
+                LocalDateTime.of(2026, 12, 2, 4, 0, 0).toEpochSecond(java.time.ZoneOffset.UTC),
+                "SUPPLIES", fileSha));
+        assertThat(vo.proof()).isNotNull();
+        assertThat(vo.proof().fileId()).isEqualTo(77L);
+        assertThat(vo.proof().originalName()).isEqualTo("发票.pdf");
+        verify(fileStorageService).bind(ORG_ID, "ORG", 77L, "EXPENSE_PROOF", 9527L);
+    }
+
+    @Test
+    @DisplayName("凭证文件：别人的文件不能挂到自己的支出上（ERR-50004），且不落库")
+    void createRejectsForeignProofFile() {
+        when(projectMapper.selectByNo("PRJ20261201000008"))
+                .thenReturn(project(500_000L, 180_000L, "0xabc"));
+        when(expenseMapper.sumInFlight(PROJECT_ID)).thenReturn(0L);
+        when(fileStorageService.requireUnbound(88L, ORG_ID, "EXPENSE_PROOF"))
+                .thenThrow(new BizException(
+                        com.charitychain.common.api.ErrorCode.FILE_FORBIDDEN, "只能使用本人上传的凭证文件"));
+
+        assertThatThrownBy(() -> service.create(ORG_ID, new ExpenseCreateReq("PRJ20261201000008",
+                180_000L, "SUPPLIES", "采购冬衣",
+                OffsetDateTime.parse("2026-12-02T12:00:00+08:00"), 88L, null)))
+                .isInstanceOf(BizException.class)
+                .extracting("errorCode.code")
+                .isEqualTo("ERR-50004");
+
+        verify(expenseMapper, never()).insert(any(ExpenseRecord.class));
     }
 
     private static ExpenseRecord record(String status) {

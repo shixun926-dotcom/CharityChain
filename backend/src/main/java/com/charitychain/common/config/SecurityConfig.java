@@ -59,6 +59,10 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                        // 健康检查给探针/负载均衡用，不需要登录；只开 health/info，其他端点未暴露
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        // 接口文档：课程演示需要直接打开。若将来公网部署，应改成仅内网或加鉴权
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/projects", "/api/projects/*", "/api/projects/*/records",
                                 "/api/projects/*/progress", "/api/projects/*/trace",

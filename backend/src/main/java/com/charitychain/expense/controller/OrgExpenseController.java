@@ -1,5 +1,6 @@
 package com.charitychain.expense.controller;
 
+import com.charitychain.audit.annotation.AuditLog;
 import com.charitychain.auth.LoginUser;
 import com.charitychain.common.api.ApiResponse;
 import com.charitychain.common.api.PageResult;
@@ -30,6 +31,7 @@ public class OrgExpenseController {
     }
 
     /** API-50 提交支出申请（链下余额第一道校验在此返回 ERR-40102）。 */
+    @AuditLog(action = "EXPENSE_CREATE", resourceType = "EXPENSE")
     @PostMapping
     public ApiResponse<ExpenseVO> create(@AuthenticationPrincipal LoginUser principal,
                                          @Valid @RequestBody ExpenseCreateReq req) {

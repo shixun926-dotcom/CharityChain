@@ -10,11 +10,15 @@ import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
 
 /**
- * API-50 提交支出申请 / 冲销时的再提交共用请求体。
+ * API-50 提交支出申请请求体。
  *
- * <p>{@code proofSha256} 是证明材料内容的 SHA-256；文件上传（API-74）尚未实现前，
- * 允许前端传入材料哈希或留空（留空按 64 个 0 参与摘要），
- * 该限制在文档 14.2「已知缺口」中如实标注。</p>
+ * <p><b>凭证摘要以服务端为准</b>：{@code proofFileId} 是先用 API-74 上传的附件主键
+ * （bizType=EXPENSE_PROOF）。传了它就忽略客户端给的 {@code proofSha256}，
+ * 改用服务端读取文件时算出的 SHA-256 参与摘要——否则客户端可以挑一个「好看的」
+ * 摘要参与签名，链上存证与实际凭证对不上。</p>
+ *
+ * <p>{@code proofSha256} 仅为尚未接上传的旧调用方保留兼容，两者都空时按全零占位
+ * （列 NOT NULL），此时摘要里没有凭证信息，审计时能一眼看出。</p>
  */
 public record ExpenseCreateReq(
 
@@ -37,6 +41,9 @@ public record ExpenseCreateReq(
 
         @NotNull(message = "发生时间不能为空")
         OffsetDateTime occurredAt,
+
+        /** API-74 上传后的文件主键；提供时以其 SHA-256 为准。 */
+        Long proofFileId,
 
         @Pattern(regexp = "(?i)^(0x)?[0-9a-f]{64}$", message = "证明材料必须是 64 位十六进制 SHA-256")
         String proofSha256
