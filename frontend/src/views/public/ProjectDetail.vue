@@ -69,7 +69,10 @@
           <section class="card card-pad">
             <div class="sec-head">
               <h2 class="sec-title">资金流水</h2>
-              <StatusTag label="已上链记录" tone="gray" size="small" />
+              <div class="sec-actions">
+                <StatusTag label="已上链记录" tone="gray" size="small" />
+                <el-button link type="primary" @click="goTrace">资金流向</el-button>
+              </div>
             </div>
             <div v-if="records.length" class="table">
               <div class="tr th">
@@ -79,14 +82,14 @@
                 <span class="ta-r">金额</span>
                 <span class="ta-r">时间</span>
               </div>
-              <div v-for="r in records" :key="r.recordNo" class="tr">
-                <span class="mono">{{ r.recordNo }}</span>
+              <div v-for="r in records" :key="r.bizNo" class="tr">
+                <span class="mono">{{ r.bizNo }}</span>
                 <span>
-                  <StatusTag :label="r.recordType === 'DONATION' ? '捐赠' : '支出'" :tone="r.recordType === 'DONATION' ? 'ok' : 'info'" size="small" />
+                  <StatusTag :label="recordTypeLabel(r.recordType)" :tone="r.recordType === 'EXPENSE' ? 'info' : 'ok'" size="small" />
                 </span>
-                <span class="muted">{{ r.counterparty }}</span>
+                <span class="muted">{{ r.party }}</span>
                 <span class="ta-r"><MoneyText :value="r.amount" size="sm" /></span>
-                <span class="ta-r muted small">{{ formatDateTime(r.occurredAt) }}</span>
+                <span class="ta-r muted small">{{ formatDateTime(r.happenedAt) }}</span>
               </div>
             </div>
             <EmptyState v-else title="还没有资金流水" desc="第一笔捐赠上链后会出现在这里。" />
@@ -147,6 +150,10 @@
               <span>执行机构</span>
               <span class="kv-strong">{{ project.orgName }}</span>
             </div>
+            <el-button class="trace-btn" @click="goTrace">
+              查看资金流向
+              <el-icon :size="12"><ArrowRight /></el-icon>
+            </el-button>
           </section>
         </aside>
       </div>
@@ -303,6 +310,18 @@ async function load() {
 function goBack() {
   if (window.history.length > 1) router.back()
   else router.push({ name: 'projects' })
+}
+
+/** 资金流向独立页（文档 9.2） */
+function goTrace() {
+  router.push({ name: 'project-trace', params: { projectNo: project.value.projectNo } })
+}
+
+/** 流水类型文案：REVERSAL 是「冲销」，不能和普通支出混为一谈 */
+function recordTypeLabel(type) {
+  if (type === 'EXPENSE') return '支出'
+  if (type === 'REVERSAL') return '冲销'
+  return '捐赠'
 }
 
 function openDonate() {
@@ -479,6 +498,12 @@ onBeforeUnmount(() => {
   margin-bottom: var(--sp-4);
 }
 
+.sec-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
 .small {
   font-size: var(--fs-xs);
 }
@@ -635,6 +660,11 @@ onBeforeUnmount(() => {
 .kv-strong {
   color: var(--ink-2);
   font-weight: 500;
+}
+
+.trace-btn {
+  width: 100%;
+  margin-top: var(--sp-4);
 }
 
 /* ---------------- 弹窗 ---------------- */

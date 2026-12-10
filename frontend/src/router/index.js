@@ -24,6 +24,13 @@ const routes = [
         component: () => import('@/views/public/ProjectDetail.vue'),
         meta: { title: '项目详情' }
       },
+      {
+        // 资金流向独立页（文档 9.2）：答辩演示主场，路由单独可分享
+        path: 'projects/:projectNo/trace',
+        name: 'project-trace',
+        component: () => import('@/views/public/ProjectTrace.vue'),
+        meta: { title: '资金流向' }
+      },
       { path: 'verify', name: 'verify', component: () => import('@/views/public/Verify.vue'), meta: { title: '链上核验' } },
       {
         path: 'me/donations',
@@ -54,14 +61,32 @@ const routes = [
       {
         path: 'projects',
         name: 'org-projects',
-        component: () => import('@/views/common/ComingSoon.vue'),
+        component: () => import('@/views/org/ProjectList.vue'),
         meta: { title: '我的项目' }
+      },
+      {
+        path: 'projects/new',
+        name: 'org-project-new',
+        component: () => import('@/views/org/ProjectForm.vue'),
+        meta: { title: '新建项目' }
+      },
+      {
+        path: 'projects/:projectNo/edit',
+        name: 'org-project-edit',
+        component: () => import('@/views/org/ProjectForm.vue'),
+        meta: { title: '编辑项目' }
       },
       {
         path: 'expenses',
         name: 'org-expenses',
-        component: () => import('@/views/common/ComingSoon.vue'),
+        component: () => import('@/views/org/ExpenseList.vue'),
         meta: { title: '支出管理' }
+      },
+      {
+        path: 'expenses/new',
+        name: 'org-expense-new',
+        component: () => import('@/views/org/ExpenseForm.vue'),
+        meta: { title: '申请支出' }
       }
     ]
   },
@@ -80,8 +105,14 @@ const routes = [
       {
         path: 'review',
         name: 'admin-review',
-        component: () => import('@/views/common/ComingSoon.vue'),
+        component: () => import('@/views/admin/ProjectReview.vue'),
         meta: { title: '项目审核' }
+      },
+      {
+        path: 'expenses',
+        name: 'admin-expenses',
+        component: () => import('@/views/admin/ExpenseReview.vue'),
+        meta: { title: '支出审核' }
       },
       {
         path: 'chain-tasks',

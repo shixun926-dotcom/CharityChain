@@ -87,6 +87,19 @@ function notifyUnauthorized() {
 }
 
 /**
+ * 分页参数归一化
+ *
+ * 页面层习惯用 pageSize（Element Plus 的叫法），而后端契约是 size（文档 7.2 PageResult）。
+ * 若不在这一层转，切到真后端后分页参数会被静默忽略（后端按默认 size 返回），
+ * Mock 模式下却看起来正常——这是最难查的一类联调 bug。
+ */
+function normalizeParams(params) {
+  if (!params || typeof params !== 'object') return params
+  const { pageSize, ...rest } = params
+  return pageSize == null ? rest : { ...rest, size: pageSize }
+}
+
+/**
  * 统一请求入口
  *
  * 这层是全项目唯一允许出现「HTTP 细节」的地方：
@@ -102,17 +115,24 @@ function notifyUnauthorized() {
  * @returns {Promise<any>} 已解包的 data
  */
 export async function request(cfg) {
-  const { url, method = 'GET', params, data, idempotencyKey, silent = false } = cfg
+  const { url, method = 'GET', params, data, formData, idempotencyKey, silent = false } = cfg
+  const query = normalizeParams(params)
 
   let body
   try {
     if (isMockEnabled()) {
-      body = await mockAdapter({ url, method, params, data, idempotencyKey })
+      body = await mockAdapter({ url, method, params: query, data, formData, idempotencyKey })
+    } else if (formData) {
+      // 必须显式改成 multipart：axios 默认 transformRequest 见到 FormData + JSON 头
+      // 会把内容 JSON.stringify（boundary 没了，后端收到空 body）。
+      // 这里也不手动拼 boundary，XHR 会给 FormData 补上。
+      body = await http({ url, method, params: query, data: formData,
+        headers: { 'Content-Type': 'multipart/form-data' } })
     } else {
       body = await http({
         url,
         method,
-        params,
+        params: query,
         data,
         headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
       })
@@ -140,5 +160,29 @@ export const post = (url, data, cfg = {}) => request({ url, method: 'POST', data
 export const put = (url, data, cfg = {}) => request({ url, method: 'PUT', data, ...cfg })
 export const patch = (url, data, cfg = {}) => request({ url, method: 'PATCH', data, ...cfg })
 export const del = (url, cfg = {}) => request({ url, method: 'DELETE', ...cfg })
+
+/** multipart 上传（文件上传专用，API-74） */
+export const upload = (url, formData, cfg = {}) =>
+  request({ url, method: 'POST', formData, ...cfg })
+
+/**
+ * 下载二进制文件（API-75）。
+ *
+ * 不能直接用 <a href="/api/files/1">：下载接口要求 Authorization，
+ * 浏览器直接跳转不会带 header，只会拿到 401。这里用 axios 带 token 取 blob 再落地。
+ */
+export async function downloadBlob(url, filename = 'download') {
+  const res = await http.get(url, { responseType: 'blob' })
+  const blob = res instanceof Blob ? res : new Blob([res])
+  const objectUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = objectUrl
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  // 立刻 revoke 在部分浏览器会让下载失败，延迟释放
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 4000)
+}
 
 export default request

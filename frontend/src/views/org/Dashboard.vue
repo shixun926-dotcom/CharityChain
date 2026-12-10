@@ -1,7 +1,7 @@
 <template>
   <div class="wrap">
     <PageHeader title="组织概览" subtitle="你发起的项目、筹款与支出情况">
-      <el-button type="primary">发起新项目</el-button>
+      <el-button type="primary" @click="$router.push({ name: 'org-project-new' })">发起新项目</el-button>
     </PageHeader>
 
     <div class="stats">
@@ -30,8 +30,8 @@
     </section>
 
     <section class="card">
-      <EmptyState title="项目列表待接入" desc="接口 /api/org/projects（API-25）已定义，页面将在下一批交付。当前可先在前台浏览已发布项目。">
-        <el-button @click="$router.push({ name: 'projects' })">浏览前台项目</el-button>
+      <EmptyState title="查看我发起的项目" desc="草稿、审核中、已驳回与已发布项目都在这里统一管理，可提交审核或发布执行进度。">
+        <el-button type="primary" @click="$router.push({ name: 'org-projects' })">打开项目管理</el-button>
       </EmptyState>
     </section>
   </div>
