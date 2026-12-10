@@ -21,7 +21,8 @@ const menus = computed(() => {
   const base = [
     { label: '平台概览', to: '/admin/dashboard', icon: 'DataBoard' },
     { label: '项目审核', to: '/admin/review', icon: 'DocumentChecked' },
-    { label: '支出审核', to: '/admin/expenses', icon: 'Tickets' }
+    { label: '支出审核', to: '/admin/expenses', icon: 'Tickets' },
+    { label: '捐赠明细', to: '/admin/donations', icon: 'Money' }
   ]
   if (auth.roleCode === ROLE.SYS_ADMIN) {
     base.push(

@@ -244,6 +244,8 @@ const USERS = {
     roleCode: 'ORG',
     avatarUrl: '',
     orgName: '黔行助学服务中心',
+    orgLicense: '52520000MJY7654321',
+    orgIntro: '2016 年成立于贵州毕节，专注乡村小学的饮水安全与助学帮扶，已在 4 个县落地 23 个项目。',
     email: 'org@demo.com',
     permissions: ['project:read', 'project:write', 'expense:create', 'expense:read:self']
   },
@@ -304,6 +306,11 @@ function restoreState() {
     if (Array.isArray(saved.userList)) userList.splice(0, userList.length, ...saved.userList)
     if (Array.isArray(saved.chainTasks)) chainTasks.splice(0, chainTasks.length, ...saved.chainTasks)
     if (Array.isArray(saved.opLogs)) opLogs.splice(0, opLogs.length, ...saved.opLogs)
+    // 个人资料改动（昵称/组织信息）也要留在快照里，否则 F5 后表单又变回种子值
+    if (saved.users && typeof saved.users === 'object') {
+      Object.keys(USERS).forEach((k) => delete USERS[k])
+      Object.assign(USERS, saved.users)
+    }
   } catch {
     // 字段结构变更（开发期）时忽略旧快照，退回种子数据
   }
@@ -319,7 +326,8 @@ function persistState() {
       files: [...files.entries()],
       userList,
       chainTasks,
-      opLogs
+      opLogs,
+      users: USERS
     }))
   } catch {
     // 超配额（浏览器隐私模式）时静默降级为纯内存
@@ -1236,17 +1244,25 @@ const routes = {
       if (!Number.isFinite(amount) || amount <= 0) return fail('ERR-40001', '捐赠金额必须大于 0')
       if (amount < 100) return fail('ERR-40001', '捐赠金额不得低于 1 元')
 
+      const user = currentUser()
+      const anonymous = !!data?.isAnonymous
       const donationNo = nextDonationNo()
       const record = {
         donationNo,
         projectNo: project.projectNo,
         amount,
-        donorName: '林小善',
-        isAnonymous: !!data?.isAnonymous,
+        // 匿名是对外展示的语义：列表里隐去昵称，平台上仍保留 userId 以便追溯
+        userId: user?.id ?? null,
+        donorName: anonymous ? '匿名用户' : user?.nickname || '爱心人士',
+        isAnonymous: anonymous,
+        remark: data?.remark ?? null,
         status: 'PENDING',
         donatedAt: new Date().toISOString(),
         digest: 'mock-digest-' + donationNo,
-        txHash: null
+        recordKey: '0x' + donationNo.toLowerCase().padEnd(64, '0'),
+        txHash: null,
+        blockNumber: null,
+        confirmedAt: null
       }
       donations.unshift(record)
       idempotencyIndex.set(idempotencyKey, donationNo)
@@ -1255,6 +1271,8 @@ const routes = {
       setTimeout(() => {
         record.status = 'CONFIRMED'
         record.txHash = '0x' + Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
+        record.blockNumber = 128 + donations.indexOf(record)
+        record.confirmedAt = new Date().toISOString()
       }, 3000)
 
       return ok({
@@ -1271,22 +1289,37 @@ const routes = {
     GET: ({ params }) => {
       const d = donations.find((x) => x.donationNo === params.donationNo)
       if (!d) return fail('ERR-40001', '捐赠记录不存在')
+      const project = PROJECTS.find((p) => p.projectNo === d.projectNo)
+      // 结构对齐后端 DonationVO：链上信息收在 chain 里，PENDING 时整体为 null。
+      // 顶层 txHash/blockNumber 只为兼容旧调用方保留，新页面一律读 chain。
+      const chain = d.txHash
+        ? {
+            recordKey: d.recordKey || '0x' + d.donationNo.toLowerCase().padEnd(64, '0'),
+            txHash: d.txHash,
+            blockNumber: d.blockNumber ?? 128 + donations.indexOf(d),
+            confirmedAt: d.confirmedAt || d.donatedAt
+          }
+        : null
       return ok({
         donationNo: d.donationNo,
         projectNo: d.projectNo,
-        projectTitle: PROJECTS.find((p) => p.projectNo === d.projectNo)?.title,
+        projectTitle: project?.title || null,
         amount: d.amount,
         status: d.status,
         donatedAt: d.donatedAt,
-        digest: d.digest,
+        digest: d.digest || 'mock-digest-' + d.donationNo,
+        chain,
+        isAnonymous: d.isAnonymous ? 1 : 0,
+        remark: d.remark ?? null,
         txHash: d.txHash,
-        blockNumber: d.txHash ? 128 + donations.indexOf(d) : null,
-        isAnonymous: d.isAnonymous
+        blockNumber: chain?.blockNumber ?? null
       })
     }
   },
   '/api/users/me/donations': {
     GET: ({ params }) => {
+      // Mock 不做归属过滤：演示账号只有 donor@demo.com 一个有捐赠种子，
+      // 过滤后列表会是空的。真实后端按 principal.userId 过滤，页面无需关心。
       const list = donations
         .filter((d) => d.projectNo)
         .map((d) => ({
@@ -1296,9 +1329,86 @@ const routes = {
           amount: d.amount,
           status: d.status,
           donatedAt: d.donatedAt,
-          txHash: d.txHash
+          txHash: d.txHash,
+          isAnonymous: d.isAnonymous ? 1 : 0
         }))
+        .sort((a, b) => (a.donatedAt < b.donatedAt ? 1 : -1))
       return ok(paginate(list, params?.page, params?.size ?? params?.pageSize))
+    }
+  },
+  /* ---------------- 管理端 · 捐赠明细（API-42） ---------------- */
+  '/api/admin/donations': {
+    GET: ({ params }) => {
+      const p = params || {}
+      const kw = String(p.keyword || '').trim().toLowerCase()
+      const fromTs = p.from ? Date.parse(p.from) : null
+      const toTs = p.to ? Date.parse(p.to) : null
+
+      const list = donations
+        .filter((d) => {
+          if (p.status && d.status !== p.status) return false
+          if (p.projectNo && d.projectNo !== p.projectNo) return false
+          const title = PROJECTS.find((x) => x.projectNo === d.projectNo)?.title || ''
+          if (kw) {
+            const hay = `${d.donationNo} ${d.txHash || ''} ${d.donorName} ${title}`.toLowerCase()
+            if (!hay.includes(kw)) return false
+          }
+          const ts = Date.parse(d.donatedAt)
+          if (fromTs != null && ts < fromTs) return false
+          if (toTs != null && ts > toTs) return false
+          return true
+        })
+        .map((d) => ({
+          donationNo: d.donationNo,
+          projectNo: d.projectNo,
+          projectTitle: PROJECTS.find((x) => x.projectNo === d.projectNo)?.title || null,
+          userId: d.userId ?? null,
+          donorName: d.donorName,
+          amount: d.amount,
+          status: d.status,
+          donatedAt: d.donatedAt,
+          txHash: d.txHash,
+          isAnonymous: d.isAnonymous ? 1 : 0,
+          digest: d.digest || 'mock-digest-' + d.donationNo
+        }))
+        .sort((a, b) => (a.donatedAt < b.donatedAt ? 1 : -1))
+
+      return ok(paginate(list, p.page, p.size ?? p.pageSize ?? 20))
+    }
+  },
+  /* ---------------- 个人资料（API-05） ---------------- */
+  '/api/users/me': {
+    PUT: ({ data }) => {
+      const user = currentUser()
+      if (!user) return fail('ERR-10002', '登录已过期')
+
+      // 与后端一致：组织字段仅 ORG 可提交，非组织用户构造请求也拒绝
+      const orgFields =
+        data?.orgName !== undefined || data?.orgLicense !== undefined || data?.orgIntro !== undefined
+      if (orgFields && user.roleCode !== 'ORG') {
+        return fail('ERR-10003', '只有组织账号可以修改组织信息')
+      }
+      if (data?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(data.email))) {
+        return fail('ERR-10002', '邮箱格式不正确')
+      }
+      if (data?.nickname && String(data.nickname).length > 50) {
+        return fail('ERR-10002', '昵称最长 50 字')
+      }
+
+      const fields = ['nickname', 'email', 'orgName', 'orgLicense', 'orgIntro']
+      const patch = {}
+      fields.forEach((k) => {
+        if (data?.[k] !== undefined) {
+          patch[k] = data[k]
+          user[k] = data[k]
+        }
+      })
+
+      // 同步治理列表，避免「用户管理」里还是旧昵称
+      const row = userList.find((u) => u.id === user.id)
+      if (row) Object.assign(row, patch)
+
+      return ok({ ...user })
     }
   },
   '/api/chain/verify': {

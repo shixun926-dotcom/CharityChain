@@ -49,6 +49,13 @@ const routes = [
         name: 'my-donations',
         component: () => import('@/views/user/MyDonations.vue'),
         meta: { title: '我的捐赠', requiresAuth: true }
+      },
+      {
+        // 捐赠详情：本人凭证页（后端按 principal.userId 校验归属）
+        path: 'me/donations/:donationNo',
+        name: 'my-donation-detail',
+        component: () => import('@/views/user/MyDonationDetail.vue'),
+        meta: { title: '捐赠详情', requiresAuth: true }
       }
     ]
   },
@@ -105,6 +112,12 @@ const routes = [
         name: 'org-expense-new',
         component: () => import('@/views/org/ExpenseForm.vue'),
         meta: { title: '申请支出' }
+      },
+      {
+        path: 'profile',
+        name: 'org-profile',
+        component: () => import('@/views/org/Profile.vue'),
+        meta: { title: '组织信息' }
       }
     ]
   },
@@ -131,6 +144,12 @@ const routes = [
         name: 'admin-expenses',
         component: () => import('@/views/admin/ExpenseReview.vue'),
         meta: { title: '支出审核' }
+      },
+      {
+        path: 'donations',
+        name: 'admin-donations',
+        component: () => import('@/views/admin/DonationManage.vue'),
+        meta: { title: '捐赠明细' }
       },
       {
         // 以下三页对应后端 /api/sys/**，SecurityConfig 只给 SYS_ADMIN；

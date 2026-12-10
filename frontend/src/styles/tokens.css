@@ -88,9 +88,13 @@
   --fs-display: 30px;
   --fs-h1: 22px;
   --fs-h2: 17px;
+  --fs-lg: 15px;
   --fs-body: 14px;
   --fs-sm: 13px;
   --fs-xs: 12px;
+  /* 页面标题/次级标题的别名：详情页与列表页都按这一组取值，别再各写 px */
+  --fs-xl: 19px;
+  --fs-2xl: 22px;
 
   /* ---------- 圆角与间距 ---------- */
   --r-sm: 6px;
@@ -111,4 +115,6 @@
   --header-h: 64px;
   --sider-w: 224px;
   --page-max: 1200px;
+  /* 兼容别名：详情页容器统一走 --container，与 --page-max 同宽 */
+  --container: var(--page-max);
 }

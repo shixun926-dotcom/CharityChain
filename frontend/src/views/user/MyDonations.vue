@@ -25,7 +25,8 @@
             <span class="ta-r"><MoneyText :value="d.amount" size="sm" /></span>
             <span><ChainStatus :status="d.status" :tx-hash="d.txHash" /></span>
             <span class="ta-r muted small">{{ formatDateTime(d.donatedAt) }}</span>
-            <span class="ta-c">
+            <span class="ta-c ops">
+              <el-button link type="primary" @click="goDetail(d)">详情</el-button>
               <el-button link type="primary" @click="goVerify(d)">核验</el-button>
             </span>
           </div>
@@ -86,6 +87,10 @@ function onPage(p) {
   load()
 }
 
+function goDetail(d) {
+  router.push({ name: 'my-donation-detail', params: { donationNo: d.donationNo } })
+}
+
 function goVerify(d) {
   router.push({ name: 'verify', query: { bizNo: d.donationNo, recordType: 'DONATION' } })
 }
@@ -100,7 +105,7 @@ onMounted(load)
 
 .tr {
   display: grid;
-  grid-template-columns: 1.4fr 1.6fr 0.8fr 1.2fr 1fr 0.5fr;
+  grid-template-columns: 1.4fr 1.5fr 0.8fr 1.1fr 1fr 0.9fr;
   align-items: center;
   gap: var(--sp-3);
   padding: 12px 8px;
@@ -142,6 +147,18 @@ onMounted(load)
 
 .ta-c {
   text-align: center;
+}
+
+.ops {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+/* 表格单元内按钮默认有左右外边距，两个并排会挤成 3 个字宽 */
+.ops :deep(.el-button + .el-button) {
+  margin-left: 8px;
 }
 
 .pager {

@@ -371,7 +371,12 @@ function startPolling(donationNo, interval) {
     if (disposed) return
     try {
       const d = await fetchDonation(donationNo)
-      chainStatus.value = { status: d.status, txHash: d.txHash, blockNumber: d.blockNumber }
+      // 链上信息在 chain 里（后端 DonationVO 的结构），顶层 txHash 只是兼容字段
+      chainStatus.value = {
+        status: d.status,
+        txHash: d.chain?.txHash || d.txHash || '',
+        blockNumber: d.chain?.blockNumber || d.blockNumber || 0
+      }
       if (d.status !== 'PENDING') {
         stopPolling()
         return
