@@ -9,6 +9,8 @@
         <el-select v-model="recordType" class="type-select" size="large">
           <el-option label="捐赠记录" value="DONATION" />
           <el-option label="支出记录" value="EXPENSE" />
+          <el-option label="冲销记录" value="REVERSAL" />
+          <el-option label="项目存证" value="PROJECT" />
         </el-select>
         <el-input
           v-model="bizNo"
@@ -41,7 +43,9 @@
         </div>
         <div class="r-text">
           <h2 class="r-title" :style="{ color: toneTextColor(resultTone) }">{{ resultMeta.label }}</h2>
-          <p class="r-desc">{{ resultMeta.desc }}</p>
+          <!-- 优先用后端返回的 message：同为 OFFCHAIN_MISSING，
+               「单号输错」和「记录被删」的原因不同，固定文案会误导 -->
+          <p class="r-desc">{{ result.message || resultMeta.desc }}</p>
         </div>
         <StatusTag :code="result.result" size="small" />
       </div>
@@ -49,7 +53,7 @@
       <div class="detail-grid">
         <div class="d-item">
           <span class="d-label">记录类型</span>
-          <span class="d-value">{{ result.recordType === 'DONATION' ? '捐赠记录' : '支出记录' }}</span>
+          <span class="d-value">{{ typeText(result.recordType) }}</span>
         </div>
         <div class="d-item">
           <span class="d-label">业务单号</span>
@@ -121,6 +125,9 @@ const bizNo = ref('')
 const result = ref(null)
 const loading = ref(false)
 
+const typeText = (code) =>
+  ({ DONATION: '捐赠记录', EXPENSE: '支出记录', REVERSAL: '冲销记录', PROJECT: '项目存证' })[code] || code
+
 const resultMeta = computed(() => CHAIN_RESULT[result.value?.result] || { label: '未知结果', tone: 'gray', desc: '' })
 const resultTone = computed(() => resultMeta.value.tone)
 
@@ -148,16 +155,32 @@ async function doVerify() {
   }
 }
 
+/**
+ * 按单号前缀推断业务类型。
+ * 冲销单号是 REV 开头、项目是 PRJ 开头 —— 只判 EXP 会把它们全当成捐赠，
+ * 后端按 DONATION 找不到记录，用户看到的是「链上有、库中无」，非常误导。
+ */
+function typeOf(no) {
+  const code = String(no || '').trim().toUpperCase()
+  if (code.startsWith('DNT')) return 'DONATION'
+  if (code.startsWith('REV')) return 'REVERSAL'
+  if (code.startsWith('PRJ')) return 'PROJECT'
+  if (code.startsWith('EXP')) return 'EXPENSE'
+  return 'DONATION'
+}
+
 function fill(no) {
   bizNo.value = no
-  recordType.value = no.startsWith('EXP') ? 'EXPENSE' : 'DONATION'
+  recordType.value = typeOf(no)
   doVerify()
 }
 
 onMounted(() => {
   if (route.query.bizNo) {
     bizNo.value = String(route.query.bizNo)
-    if (route.query.recordType) recordType.value = String(route.query.recordType)
+    recordType.value = route.query.recordType
+      ? String(route.query.recordType)
+      : typeOf(route.query.bizNo)
     doVerify()
   }
 })

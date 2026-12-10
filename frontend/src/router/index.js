@@ -31,6 +31,18 @@ const routes = [
         component: () => import('@/views/public/ProjectTrace.vue'),
         meta: { title: '资金流向' }
       },
+      {
+        path: 'chain',
+        name: 'chain-explorer',
+        component: () => import('@/views/public/ChainExplorer.vue'),
+        meta: { title: '区块链浏览' }
+      },
+      {
+        path: 'chain/tx/:txHash',
+        name: 'chain-tx',
+        component: () => import('@/views/public/ChainTxDetail.vue'),
+        meta: { title: '链上交易详情' }
+      },
       { path: 'verify', name: 'verify', component: () => import('@/views/public/Verify.vue'), meta: { title: '链上核验' } },
       {
         path: 'me/donations',
@@ -45,6 +57,12 @@ const routes = [
     name: 'login',
     component: () => import('@/views/auth/Login.vue'),
     meta: { title: '登录' }
+  },
+  {
+    path: '/register',
+    name: 'register',
+    component: () => import('@/views/auth/Register.vue'),
+    meta: { title: '注册' }
   },
   {
     path: '/org',
@@ -115,10 +133,24 @@ const routes = [
         meta: { title: '支出审核' }
       },
       {
+        // 以下三页对应后端 /api/sys/**，SecurityConfig 只给 SYS_ADMIN；
+        // 路由也按同一角色收敛，避免平台管理员点进去只看到 403
         path: 'chain-tasks',
         name: 'admin-chain-tasks',
-        component: () => import('@/views/common/ComingSoon.vue'),
-        meta: { title: '上链任务' }
+        component: () => import('@/views/admin/ChainTasks.vue'),
+        meta: { title: '上链任务', roles: [ROLE.SYS_ADMIN] }
+      },
+      {
+        path: 'users',
+        name: 'admin-users',
+        component: () => import('@/views/admin/UserManage.vue'),
+        meta: { title: '用户管理', roles: [ROLE.SYS_ADMIN] }
+      },
+      {
+        path: 'logs',
+        name: 'admin-logs',
+        component: () => import('@/views/admin/OperationLogs.vue'),
+        meta: { title: '操作日志', roles: [ROLE.SYS_ADMIN] }
       }
     ]
   },
@@ -147,8 +179,10 @@ router.beforeEach((to) => {
   }
 
   if (to.meta.roles && !to.meta.roles.includes(auth.roleCode)) {
-    // 已登录但角色不符：回首页而不是登录页，避免"登录了还被踢去登录"
-    return auth.isLoggedIn ? { name: 'home' } : { name: 'login' }
+    // 已登录但角色不符：管理员回自己的概览页（比甩回首页更少困惑），
+    // 其他角色回首页；未登录统一去登录
+    if (!auth.isLoggedIn) return { name: 'login' }
+    return auth.isAdmin ? { name: 'admin-dashboard' } : { name: 'home' }
   }
 
   if (to.name === 'login' && auth.isLoggedIn) {

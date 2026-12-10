@@ -92,7 +92,8 @@ const router = useRouter()
 const formRef = ref(null)
 const loading = ref(false)
 
-const form = reactive({ username: '', password: '' })
+// 从注册页跳过来时带上账号，省一次输入
+const form = reactive({ username: String(route.query.username || ''), password: '' })
 
 const rules = {
   username: [{ required: true, message: '请输入账号', trigger: 'blur' }],

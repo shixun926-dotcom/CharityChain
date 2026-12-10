@@ -39,6 +39,7 @@
             </el-dropdown>
           </template>
           <template v-else>
+            <router-link :to="{ name: 'register' }" class="login-link">注册</router-link>
             <router-link :to="{ name: 'login' }" class="login-link">登录</router-link>
             <!-- 顶栏不放主按钮：规范 §5.3 铁律 1，一屏只允许一个主按钮，首页的主按钮在 Hero 内 -->
             <el-button @click="$router.push({ name: 'login' })">我要捐赠</el-button>
@@ -80,6 +81,7 @@ const router = useRouter()
 const links = [
   { label: '首页', to: '/' },
   { label: '公益项目', to: '/projects' },
+  { label: '链上浏览', to: '/chain' },
   { label: '链上核验', to: '/verify' }
 ]
 

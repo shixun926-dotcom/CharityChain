@@ -179,6 +179,53 @@ const EXPENSE_SEED = [
   { expenseNo: 'EXP20261101000006', projectNo: 'PRJ20261207000007', categoryCode: 'SUPPLIES', amount: 600000, purpose: '助餐食材集中采购（两个月）', status: 'CONFIRMED', occurredAt: '2026-11-01T02:15:00Z', txHash: '0xcf2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a' }
 ]
 
+/* ---------------- 系统管理演示数据（API-07~11 / 65~67 / 76） ---------------- */
+
+/** 链上交易（对齐 ChainTxVO）。mock 网关下 gas 为空属正常，这里给部分值以验证展示 */
+const CHAIN_TX = [
+  { txHash: '0xaa1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b', bizType: 'EXPENSE', bizNo: 'EXP20261124000001', recordKey: '0xa1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801', method: 'recordExpense', status: 'SUCCESS', blockNumber: 1042, gasUsed: 89624, gasPrice: 1000000000, contractAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3', fromAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', revertReason: null, recordedAt: '2026-11-24T03:21:08Z' },
+  { txHash: '0xbb2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c', bizType: 'EXPENSE', bizNo: 'EXP20261127000002', recordKey: '0xb1c2d3e4f5061728394a5b6c7d8e9f01a2b3c4d5e6f708192a3b4c5d6e7f80192', method: 'recordExpense', status: 'SUCCESS', blockNumber: 1088, gasUsed: 89624, gasPrice: 1000000000, contractAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3', fromAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', revertReason: null, recordedAt: '2026-11-27T06:11:22Z' },
+  { txHash: '0x8f2a4c1d9e3b7a5f6c8d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b', bizType: 'DONATION', bizNo: 'DNT20261121000001', recordKey: '0xc1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c', method: 'recordDonation', status: 'SUCCESS', blockNumber: 918, gasUsed: 112540, gasPrice: 1000000000, contractAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3', fromAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', revertReason: null, recordedAt: '2026-11-21T04:00:41Z' },
+  { txHash: '0x1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b', bizType: 'DONATION', bizNo: 'DNT20261121000002', recordKey: '0xd1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2', method: 'recordDonation', status: 'SUCCESS', blockNumber: 952, gasUsed: 112540, gasPrice: 1000000000, contractAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3', fromAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', revertReason: null, recordedAt: '2026-11-21T06:12:33Z' },
+  { txHash: '0x9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d', bizType: 'DONATION', bizNo: 'DNT20261206000010', recordKey: '0xe1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708', method: 'recordDonation', status: 'SUCCESS', blockNumber: 1327, gasUsed: 112540, gasPrice: 1000000000, contractAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3', fromAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', revertReason: null, recordedAt: '2026-12-06T05:06:02Z' },
+  { txHash: '0x7a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801', bizType: 'PROJECT', bizNo: 'PRJ20261120000001', recordKey: '0x8b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f80192', method: 'createProject', status: 'SUCCESS', blockNumber: 902, gasUsed: 168233, gasPrice: 1000000000, contractAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3', fromAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', revertReason: null, recordedAt: '2026-11-20T02:10:33Z' },
+  { txHash: '0x9b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f80192', bizType: 'PROJECT', bizNo: 'PRJ20261125000002', recordKey: '0xac3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f8019203', method: 'createProject', status: 'SUCCESS', blockNumber: 963, gasUsed: 168233, gasPrice: 1000000000, contractAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3', fromAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', revertReason: null, recordedAt: '2026-11-25T01:40:12Z' },
+  { txHash: '0x1f2e3d4c5b6a798807162534435261708192a3b4c5d6e7f8091a2b3c4d5e6f70', bizType: 'PROJECT', bizNo: 'PRJ20261205000006', recordKey: '0xf1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f80', method: 'createProject', status: 'SUCCESS', blockNumber: 1190, gasUsed: 168233, gasPrice: 1000000000, contractAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3', fromAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', revertReason: null, recordedAt: '2026-12-05T02:30:15Z' },
+  { txHash: '0x3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a', bizType: 'EXPENSE', bizNo: 'EXP20261207000003', recordKey: '0xb2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f8019', method: 'recordExpense', status: 'FAILED', blockNumber: null, gasUsed: null, gasPrice: null, contractAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3', fromAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', revertReason: 'execution reverted: InsufficientBalance(available=120000, need=260000)', recordedAt: null }
+]
+
+/** 用户治理列表（对齐后端 SysUserVO；不含任何密码字段） */
+const USER_LIST = [
+  { id: 1, username: 'sysadmin', nickname: '系统管理员', email: 'sysadmin@charitychain.cn', roleCode: 'SYS_ADMIN', orgName: null, orgLicense: null, orgIntro: null, status: 1, loginFailCnt: 0, lastLoginAt: '2026-12-10T02:10:00Z', lockedUntil: null },
+  { id: 2, username: 'platform', nickname: '李运营', email: 'platform@charitychain.cn', roleCode: 'PLATFORM_ADMIN', orgName: null, orgLicense: null, orgIntro: null, status: 1, loginFailCnt: 0, lastLoginAt: '2026-12-10T02:22:00Z', lockedUntil: null },
+  { id: 3, username: 'org_xinghuo', nickname: '星火助学基金会', email: 'xinghuo@example.org', roleCode: 'ORG', orgName: '星火助学基金会', orgLicense: '53530000MJY1234567', orgIntro: '专注云南山区儿童助学与过冬物资十年。', status: 1, loginFailCnt: 0, lastLoginAt: '2026-12-09T09:40:00Z', lockedUntil: null },
+  { id: 4, username: 'org_lvya', nickname: '绿芽环保服务中心', email: 'lvya@example.org', roleCode: 'ORG', orgName: '绿芽环保服务中心', orgLicense: '52520000MJY7654321', orgIntro: '乡村饮水安全与环境保护。', status: 1, loginFailCnt: 0, lastLoginAt: '2026-12-08T13:05:00Z', lockedUntil: null },
+  { id: 5, username: 'donor_lin', nickname: '林小善', email: 'donor@demo.com', roleCode: 'USER', orgName: null, orgLicense: null, orgIntro: null, status: 1, loginFailCnt: 0, lastLoginAt: '2026-12-10T01:15:00Z', lockedUntil: null },
+  { id: 6, username: 'donor_chen', nickname: '陈默', email: 'chen@example.com', roleCode: 'USER', orgName: null, orgLicense: null, orgIntro: null, status: 1, loginFailCnt: 3, lastLoginAt: '2026-12-06T11:30:00Z', lockedUntil: null },
+  { id: 7, username: 'test_spam01', nickname: '测试账号', email: 'spam01@example.com', roleCode: 'USER', orgName: null, orgLicense: null, orgIntro: null, status: 0, loginFailCnt: 5, lastLoginAt: null, lockedUntil: '2026-12-10T03:00:00Z' }
+]
+
+/** 上链任务（对齐 ChainTaskVO）：覆盖 PENDING / SUCCESS / RETRY_WAIT / DEAD */
+const CHAIN_TASKS = [
+  { taskNo: 'TASK20261209150000000001', bizType: 'DONATION', bizNo: 'DNT20261206000010', recordKey: '0x9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d', status: 'SUCCESS', retryCount: 0, nextRetryAt: null, lastError: null, lastTxHash: '0x9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d' },
+  { taskNo: 'TASK20261209150000000002', bizType: 'EXPENSE', bizNo: 'EXP20261201000005', recordKey: '0xee5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f', status: 'SUCCESS', retryCount: 1, nextRetryAt: null, lastError: 'nonce too low（首次投递失败，重试后成功）', lastTxHash: '0xee5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f' },
+  { taskNo: 'TASK20261210093000000003', bizType: 'PROJECT', bizNo: 'PRJ20261205000006', recordKey: '0x1f2e3d4c5b6a798807162534435261708192a3b4c5d6e7f8091a2b3c4d5e6f70', status: 'PENDING', retryCount: 0, nextRetryAt: '2026-12-10T09:30:02Z', lastError: null, lastTxHash: null },
+  { taskNo: 'TASK20261210094000000004', bizType: 'REVERSAL', bizNo: 'REV20261209000001', recordKey: '0x2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70819', status: 'RETRY_WAIT', retryCount: 2, nextRetryAt: '2026-12-10T10:45:00Z', lastError: 'connect ECONNREFUSED 127.0.0.1:8545（链节点不可达）', lastTxHash: null },
+  { taskNo: 'TASK20261208120000000005', bizType: 'EXPENSE', bizNo: 'EXP20261207000003', recordKey: '0x3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a', status: 'DEAD', retryCount: 5, nextRetryAt: null, lastError: 'execution reverted: InsufficientBalance(available=120000, need=260000)', lastTxHash: null }
+]
+
+/** 操作日志（对齐 OperationLogVO），按时间倒序 */
+const OP_LOGS = [
+  { id: 128, userId: 2, username: 'platform', roleCode: 'PLATFORM_ADMIN', action: 'EXPENSE_REVIEW', resourceType: 'EXPENSE', resourceId: 9, httpMethod: 'POST', path: '/api/admin/expenses/EXP20261210000001/review', requestId: 'a1b2c3d4-0001', ip: '127.0.0.1', success: true, errorCode: null, detail: 'approved=true', costMs: 42, createdAt: '2026-12-10T02:43:41Z' },
+  { id: 127, userId: 3, username: 'org_xinghuo', roleCode: 'ORG', action: 'EXPENSE_CREATE', resourceType: 'EXPENSE', resourceId: 9, httpMethod: 'POST', path: '/api/org/expenses', requestId: 'a1b2c3d4-0002', ip: '127.0.0.1', success: true, errorCode: null, detail: 'amount=100000, categoryCode=SUPPLIES', costMs: 65, createdAt: '2026-12-10T01:58:12Z' },
+  { id: 126, userId: 3, username: 'org_xinghuo', roleCode: 'ORG', action: 'FILE_UPLOAD', resourceType: 'FILE', resourceId: 4, httpMethod: 'POST', path: '/api/files', requestId: 'a1b2c3d4-0003', ip: '127.0.0.1', success: true, errorCode: null, detail: 'bizType=EXPENSE_PROOF, size=10649', costMs: 88, createdAt: '2026-12-10T01:57:50Z' },
+  { id: 125, userId: null, username: 'anonymous', roleCode: null, action: 'USER_LOGIN', resourceType: 'USER', resourceId: null, httpMethod: 'POST', path: '/api/auth/login', requestId: 'a1b2c3d4-0004', ip: '203.0.113.24', success: false, errorCode: 'ERR-10001', detail: 'username=donor_chen', costMs: 12, createdAt: '2026-12-10T01:31:05Z' },
+  { id: 124, userId: 5, username: 'donor_lin', roleCode: 'USER', action: 'DONATION_CREATE', resourceType: 'DONATION', resourceId: 41, httpMethod: 'POST', path: '/api/donations', requestId: 'a1b2c3d4-0005', ip: '127.0.0.1', success: true, errorCode: null, detail: 'amount=500000, projectNo=PRJ20261120000001', costMs: 71, createdAt: '2026-12-09T14:20:33Z' },
+  { id: 123, userId: 2, username: 'platform', roleCode: 'PLATFORM_ADMIN', action: 'PROJECT_REVIEW', resourceType: 'PROJECT', resourceId: 6, httpMethod: 'POST', path: '/api/admin/projects/PRJ20261205000006/review', requestId: 'a1b2c3d4-0006', ip: '127.0.0.1', success: true, errorCode: null, detail: 'approved=true', costMs: 55, createdAt: '2026-12-09T09:12:04Z' },
+  { id: 122, userId: 1, username: 'sysadmin', roleCode: 'SYS_ADMIN', action: 'USER_STATUS_CHANGE', resourceType: 'USER', resourceId: 7, httpMethod: 'PATCH', path: '/api/sys/users/7/status', requestId: 'a1b2c3d4-0007', ip: '127.0.0.1', success: true, errorCode: null, detail: 'status=0', costMs: 18, createdAt: '2026-12-08T08:05:00Z' },
+  { id: 121, userId: 4, username: 'org_lvya', roleCode: 'ORG', action: 'EXPENSE_CREATE', resourceType: 'EXPENSE', resourceId: 7, httpMethod: 'POST', path: '/api/org/expenses', requestId: 'a1b2c3d4-0008', ip: '198.51.100.7', success: false, errorCode: 'ERR-40102', detail: '可用余额不足：可用 50000 分，在途 0 分，本次申请 260000 分', costMs: 31, createdAt: '2026-12-07T10:41:19Z' }
+]
+
 const USERS = {
   'donor@demo.com': {
     id: 5,
@@ -208,15 +255,27 @@ const USERS = {
     avatarUrl: '',
     email: 'admin@demo.com',
     permissions: ['project:read', 'project:review', 'expense:review', 'donation:read:all']
+  },
+  'sysadmin@demo.com': {
+    id: 1,
+    username: 'sysadmin@demo.com',
+    nickname: '系统管理员',
+    roleCode: 'SYS_ADMIN',
+    avatarUrl: '',
+    email: 'sysadmin@demo.com',
+    permissions: ['user:manage', 'chain:manage', 'log:read:all', 'project:read']
   }
 }
 
-const PASSWORDS = { 'donor@demo.com': 'Demo@123456', 'org@demo.com': 'Demo@123456', 'admin@demo.com': 'Demo@123456' }
+const PASSWORDS = { 'donor@demo.com': 'Demo@123456', 'org@demo.com': 'Demo@123456', 'admin@demo.com': 'Demo@123456', 'sysadmin@demo.com': 'Demo@123456' }
 
 /* ---------------- 内存状态 ---------------- */
 
 const donations = [...DONATION_SEED]
 const expenses = [...EXPENSE_SEED]
+const userList = [...USER_LIST]
+const chainTasks = [...CHAIN_TASKS]
+const opLogs = [...OP_LOGS]
 const idempotencyIndex = new Map()
 const seq = { donation: 1000, project: 100, expense: 2000 }
 /** 上传的文件（Mock 只记元数据，不存内容）：id -> FileVO */
@@ -242,6 +301,9 @@ function restoreState() {
     if (Array.isArray(saved.donations)) donations.splice(0, donations.length, ...saved.donations)
     if (saved.seq) Object.assign(seq, saved.seq)
     if (Array.isArray(saved.files)) saved.files.forEach(([id, vo]) => files.set(id, vo))
+    if (Array.isArray(saved.userList)) userList.splice(0, userList.length, ...saved.userList)
+    if (Array.isArray(saved.chainTasks)) chainTasks.splice(0, chainTasks.length, ...saved.chainTasks)
+    if (Array.isArray(saved.opLogs)) opLogs.splice(0, opLogs.length, ...saved.opLogs)
   } catch {
     // 字段结构变更（开发期）时忽略旧快照，退回种子数据
   }
@@ -254,7 +316,10 @@ function persistState() {
       expenses,
       donations,
       seq,
-      files: [...files.entries()]
+      files: [...files.entries()],
+      userList,
+      chainTasks,
+      opLogs
     }))
   } catch {
     // 超配额（浏览器隐私模式）时静默降级为纯内存
@@ -459,6 +524,210 @@ function categorySummary(projectNo) {
 /* ---------------- 路由表 ---------------- */
 
 const routes = {
+  /* ---------------- 注册（API-01） ---------------- */
+  '/api/auth/register': {
+    POST: ({ data }) => {
+      const username = String(data?.username || '').trim()
+      const password = String(data?.password || '')
+      if (!/^[a-zA-Z0-9_]{4,50}$/.test(username)) {
+        return fail('ERR-10002', '用户名只能包含字母/数字/下划线，长度 4~50')
+      }
+      if (password.length < 8 || password.length > 64) {
+        return fail('ERR-10002', '密码长度必须在 8~64 之间')
+      }
+      if (userList.some((u) => u.username === username)) {
+        return fail('ERR-20006', '用户名已存在')
+      }
+      const id = Math.max(...userList.map((u) => u.id), 0) + 1
+      const nickname = String(data?.nickname || '').trim() || username
+      const email = String(data?.email || '').trim() || null
+      userList.unshift({
+        id, username, nickname, email, roleCode: 'USER',
+        orgName: null, orgLicense: null, orgIntro: null,
+        status: 1, loginFailCnt: 0, lastLoginAt: null, lockedUntil: null
+      })
+      // 注册后可立即登录（真实后端同样如此）
+      USERS[username] = {
+        id, username, nickname, roleCode: 'USER', avatarUrl: '', email,
+        permissions: ['project:read', 'donation:create', 'donation:read:self']
+      }
+      PASSWORDS[username] = password
+      return ok({ id, username, nickname, roleCode: 'USER' })
+    }
+  },
+
+  /* ---------------- 链上交易（API-60/61） ---------------- */
+  '/api/chain/transactions': {
+    GET: ({ params }) => {
+      let list = [...CHAIN_TX]
+      if (params?.bizType) list = list.filter((t) => t.bizType === params.bizType)
+      if (params?.status) list = list.filter((t) => t.status === params.status)
+      list.sort((a, b) => (a.recordedAt || '') < (b.recordedAt || '') ? 1 : -1)
+      return ok(paginate(list, params?.page, params?.size ?? params?.pageSize))
+    }
+  },
+  '/api/chain/transactions/:txHash': {
+    GET: ({ params }) => {
+      const tx = CHAIN_TX.find((t) => t.txHash === params.txHash)
+      return tx ? ok(tx) : fail('ERR-30010', '未找到该交易')
+    }
+  },
+
+  /* ---------------- 系统管理 · 用户治理（API-07~11） ---------------- */
+  '/api/sys/users': {
+    GET: ({ params }) => {
+      const me = currentUser()
+      if (me?.roleCode !== 'SYS_ADMIN') return fail('ERR-40301', '需要系统管理员权限')
+      let list = [...userList]
+      if (params?.roleCode) list = list.filter((u) => u.roleCode === params.roleCode)
+      if (params?.status != null && params?.status !== '') {
+        list = list.filter((u) => String(u.status) === String(params.status))
+      }
+      if (params?.keyword) {
+        const kw = String(params.keyword)
+        list = list.filter((u) =>
+          (u.username || '').includes(kw) ||
+          (u.nickname || '').includes(kw) ||
+          (u.orgName || '').includes(kw))
+      }
+      return ok(paginate(list, params?.page, params?.size ?? params?.pageSize))
+    },
+    POST: ({ data }) => {
+      const me = currentUser()
+      if (me?.roleCode !== 'SYS_ADMIN') return fail('ERR-40301', '需要系统管理员权限')
+      const username = String(data?.username || '').trim()
+      if (!/^[a-zA-Z0-9_]{4,50}$/.test(username)) {
+        return fail('ERR-10002', '用户名只能包含字母/数字/下划线，长度 4~50')
+      }
+      if (!String(data?.orgName || '').trim()) return fail('ERR-10002', '组织名称不能为空')
+      if (userList.some((u) => u.username === username)) return fail('ERR-20006', '用户名已存在')
+      const id = Math.max(...userList.map((u) => u.id), 0) + 1
+      const user = {
+        id, username,
+        nickname: String(data.nickname || '').trim() || username,
+        email: String(data.email || '').trim() || null,
+        roleCode: 'ORG',
+        orgName: String(data.orgName).trim(),
+        orgLicense: String(data.orgLicense || '').trim() || null,
+        orgIntro: String(data.orgIntro || '').trim() || null,
+        status: 1, loginFailCnt: 0, lastLoginAt: null, lockedUntil: null
+      }
+      userList.unshift(user)
+      PASSWORDS[username] = String(data.password || '')
+      return ok(user)
+    }
+  },
+  '/api/sys/users/:id/status': {
+    PATCH: ({ params, data }) => {
+      const me = currentUser()
+      if (me?.roleCode !== 'SYS_ADMIN') return fail('ERR-40301', '需要系统管理员权限')
+      const user = userList.find((u) => String(u.id) === String(params.id))
+      if (!user) return fail('ERR-30002', '用户不存在')
+      if (String(user.id) === String(me.id)) return fail('ERR-30009', '不能修改自己的账号状态')
+      user.status = Number(data?.status)
+      return ok(user)
+    }
+  },
+  '/api/sys/users/:id/role': {
+    PATCH: ({ params, data }) => {
+      const me = currentUser()
+      if (me?.roleCode !== 'SYS_ADMIN') return fail('ERR-40301', '需要系统管理员权限')
+      const user = userList.find((u) => String(u.id) === String(params.id))
+      if (!user) return fail('ERR-30002', '用户不存在')
+      if (String(user.id) === String(me.id)) return fail('ERR-30009', '不能修改自己的角色')
+      user.roleCode = data?.roleCode
+      return ok(user)
+    }
+  },
+  '/api/sys/users/:id/reset-password': {
+    POST: ({ params, data }) => {
+      const me = currentUser()
+      if (me?.roleCode !== 'SYS_ADMIN') return fail('ERR-40301', '需要系统管理员权限')
+      const user = userList.find((u) => String(u.id) === String(params.id))
+      if (!user) return fail('ERR-30002', '用户不存在')
+      if (String(data?.newPassword || '').length < 8) {
+        return fail('ERR-10002', '密码长度必须在 8~64 之间')
+      }
+      PASSWORDS[user.username] = String(data.newPassword)
+      user.loginFailCnt = 0
+      user.lockedUntil = null
+      return ok(null)
+    }
+  },
+
+  /* ---------------- 系统管理 · 上链任务（API-65~67） ---------------- */
+  '/api/sys/chain-tasks': {
+    GET: ({ params }) => {
+      const me = currentUser()
+      if (me?.roleCode !== 'SYS_ADMIN') return fail('ERR-40301', '需要系统管理员权限')
+      let list = [...chainTasks]
+      if (params?.status) list = list.filter((t) => t.status === params.status)
+      // 待处理优先，其次按任务号倒序
+      const weight = { SENDING: 0, RETRY_WAIT: 1, PENDING: 2, DEAD: 3, SUCCESS: 9 }
+      list.sort((a, b) => {
+        const wa = weight[a.status] ?? 5
+        const wb = weight[b.status] ?? 5
+        return wa !== wb ? wa - wb : (a.taskNo < b.taskNo ? 1 : -1)
+      })
+      return ok(paginate(list, params?.page, params?.size ?? params?.pageSize))
+    }
+  },
+  '/api/sys/chain-tasks/:taskNo/retry': {
+    POST: ({ params }) => {
+      const me = currentUser()
+      if (me?.roleCode !== 'SYS_ADMIN') return fail('ERR-40301', '需要系统管理员权限')
+      const task = chainTasks.find((t) => t.taskNo === params.taskNo)
+      if (!task) return fail('ERR-30002', '未找到上链任务')
+      if (task.status !== 'DEAD') {
+        return fail('ERR-30001', `仅 DEAD 状态可人工重推，当前状态：${task.status}`)
+      }
+      task.status = 'PENDING'
+      task.retryCount = 0
+      task.nextRetryAt = new Date().toISOString()
+      task.lastError = null
+      return ok({ taskNo: task.taskNo, status: 'PENDING', hint: '任务已重新入队，等待调度器投递' })
+    }
+  },
+  '/api/sys/chain/health': {
+    GET: () => {
+      const me = currentUser()
+      if (me?.roleCode !== 'SYS_ADMIN') return fail('ERR-40301', '需要系统管理员权限')
+      const count = (st) => chainTasks.filter((t) => t.status === st).length
+      const success = count('SUCCESS')
+      const total = chainTasks.length
+      return ok({
+        gatewayMode: 'mock',
+        schedulerEnabled: true,
+        pending: count('PENDING'),
+        sending: count('SENDING'),
+        retryWait: count('RETRY_WAIT'),
+        success,
+        dead: count('DEAD'),
+        totalTasks: total,
+        successTxCount: CHAIN_TX.filter((t) => t.status === 'SUCCESS').length,
+        successRate: total ? Math.round((success / total) * 1000) / 1000 : 0
+      })
+    }
+  },
+
+  /* ---------------- 系统管理 · 操作日志（API-76） ---------------- */
+  '/api/sys/logs': {
+    GET: ({ params }) => {
+      const me = currentUser()
+      if (me?.roleCode !== 'SYS_ADMIN') return fail('ERR-40301', '需要系统管理员权限')
+      let list = [...opLogs]
+      if (params?.action) list = list.filter((l) => l.action === params.action)
+      if (params?.username) {
+        const kw = String(params.username)
+        list = list.filter((l) => (l.username || '').includes(kw))
+      }
+      if (params?.success != null && params?.success !== '') {
+        list = list.filter((l) => String(l.success) === String(params.success))
+      }
+      return ok(paginate(list, params?.page, params?.size ?? params?.pageSize))
+    }
+  },
+
   /* ---------------- 管理端项目审核（API-31/32） ---------------- */
   '/api/admin/projects': {
     GET: ({ params }) => {
@@ -1035,48 +1304,58 @@ const routes = {
   '/api/chain/verify': {
     GET: ({ params }) => {
       const { recordType = 'DONATION', bizNo } = params || {}
-      const found = donations.find((d) => d.donationNo === bizNo)
-      if (recordType === 'DONATION' && !found) {
-        return ok({ result: 'NOT_ON_CHAIN', recordType, bizNo, message: '未找到该记录' })
+      const code = String(bizNo || '').trim()
+
+      // 四类单号各自去对应表里找。不能只查捐赠——非捐赠单号一律返回 MATCHED
+      // 会让「单号输错」也显示「一致」，演示时最容易被当场戳穿。
+      let record = null
+      if (recordType === 'DONATION') {
+        const d = donations.find((x) => x.donationNo === code)
+        record = d && { status: d.status, at: d.donatedAt }
+      } else if (recordType === 'EXPENSE' || recordType === 'REVERSAL') {
+        const e = expenses.find((x) => x.expenseNo === code)
+        record = e && { status: e.status, at: e.occurredAt }
+      } else if (recordType === 'PROJECT') {
+        const p = PROJECTS.find((x) => x.projectNo === code)
+        record = p && { status: p.status, at: p.startAt }
       }
-      if (found && found.status === 'PENDING') {
+
+      if (!record) {
         return ok({
-          result: 'NOT_ON_CHAIN',
-          recordType,
-          bizNo,
-          offChainDigest: found.digest,
-          onChainDigest: null,
+          result: 'OFFCHAIN_MISSING',
+          recordType, bizNo: code,
           checkedAt: new Date().toISOString(),
-          message: '该记录正在上链，请稍后重试'
+          message: '未找到该单号对应的业务记录，请确认类型与单号是否匹配'
         })
       }
+
+      // 链上是否存在只看 CHAIN_TX：与后端「链上账本独立于业务表」的口径一致，
+      // 也避免各业务对象上重复维护一份 txHash 造成两处数据打架
+      const onChainTx = CHAIN_TX.find((t) =>
+        t.bizNo === code && t.bizType === recordType && t.status === 'SUCCESS')
+      const onChain = Boolean(onChainTx)
+      if (!onChain) {
+        return ok({
+          result: 'NOT_ON_CHAIN',
+          recordType, bizNo: code, bizStatus: record.status,
+          offChainDigest: 'demo-digest', onChainDigest: null,
+          checkedAt: new Date().toISOString(),
+          message: '该记录尚未完成上链，请稍后再试'
+        })
+      }
+
       return ok({
         result: 'MATCHED',
-        recordType,
-        bizNo,
-        offChainDigest: found?.digest || 'demo-digest',
-        onChainDigest: found?.digest || 'demo-digest',
-        onChainRecordedAt: found?.donatedAt || new Date().toISOString(),
+        recordType, bizNo: code, bizStatus: record.status,
+        offChainDigest: 'demo-digest', onChainDigest: 'demo-digest',
+        onChainRecordedAt: onChainTx?.recordedAt || record.at,
         checkedAt: new Date().toISOString(),
         message: '数据与链上存证一致'
       })
     }
   },
-  '/api/chain/transactions': {
-    GET: ({ params }) => {
-      const list = donations
-        .filter((d) => d.txHash)
-        .map((d) => ({
-          txHash: d.txHash,
-          recordType: 'DONATION',
-          bizNo: d.donationNo,
-          amount: d.amount,
-          blockNumber: 120 + donations.indexOf(d),
-          recordedAt: d.donatedAt
-        }))
-      return ok(paginate(list, params?.page, params?.size ?? params?.pageSize))
-    }
-  }
+  // 注：/api/chain/transactions 已在上方统一定义（含 bizType/status 筛选与 ChainTxVO 全字段）。
+  // 这里不要再写一份同名键——对象字面量里后者会静默覆盖前者，排查成本极高。
 }
 
 /** 模拟网络延迟后返回统一响应体 */
